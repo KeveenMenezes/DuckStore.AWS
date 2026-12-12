@@ -1,55 +1,33 @@
 # Ordering Functional Tests
 
+Ordering has no HTTP API: `ordersByCustomer` and `deleteOrder` are AppSync direct DynamoDB resolvers
+(ADR-0009). These tests boot the Aspire AppHost through `DistributedApplicationTestingBuilder`, trimmed to
+the two resources they need, and run the resolvers' DynamoDB operations (GSI1 query, `DeleteItem`) against
+the seeded `ordering` table.
+
 ## Prerequisites
 
-These functional tests require Docker to be running on your machine, as they use .NET Aspire to orchestrate test containers for:
-- PostgreSQL
-- LocalStack (EventBridge, SQS, DynamoDB, Lambda)
+Docker must be running: DynamoDB Local is a container.
 
-## Running the Tests
-
-### With Docker Desktop/Engine Running
+## Running the tests
 
 ```bash
 dotnet test tests/Services/Ordering/Ordering.FunctionalTests/Ordering.FunctionalTests.csproj
 ```
 
-The tests will automatically:
-1. Start PostgreSQL container via Aspire
-2. Start LocalStack container via Aspire
-3. Configure the Ordering API to use these test containers
-4. Run the functional tests
-5. Clean up containers after tests complete
+`OrderingApiFixture`:
+1. creates the AppHost and removes every resource except `dynamo` (DynamoDB Local, fixed port 8000) and
+   `ordering-data-seeder`;
+2. starts them and polls DynamoDB Local until the seeder has written order `ORD_1`;
+3. hands the tests an `IAmazonDynamoDB` client pointed at `http://localhost:8000`.
 
-### Without Docker
-
-If Docker is not available, these tests will hang or fail during infrastructure startup. In this case:
-- Run only the unit tests instead: `dotnet test tests/Services/Ordering/Ordering.UnitTests/Ordering.UnitTests.csproj`
-- Or ensure Docker is installed and running before executing functional tests
-
-## Test Configuration
-
-The test fixture (`OrderingApiFixture`) automatically configures:
-- **PostgreSQL Connection**: Retrieved from Aspire's PostgreSQL test container
-- **EventBridge Settings**: `ServiceUrl` pointed at the Aspire LocalStack test container, `BusName` set to `duckstore-event-bus`
+Startup takes about 20 seconds. Don't start the full graph here: with every Lambda compiled and started
+through `dotnet run`, plus Elasticsearch and Kibana, it takes about 5 minutes and timed out in CI. A test
+that needs another resource adds its name to `RequiredResources`, together with everything that resource
+waits for.
 
 ## Troubleshooting
 
-### Tests Hang on Startup
-- **Cause**: Docker is not running or accessible
-- **Solution**: Start Docker Desktop/Engine and retry
-
-### Connection Errors
-- **Cause**: Test containers failed to start properly
-- **Solution**: Check Docker logs and ensure sufficient resources are available
-
-### Package Version Errors
-- **Cause**: FluentValidation package version mismatch
-- **Solution**: This has been fixed - FluentValidation is now at version 12.1.1 in `Directory.Packages.props`
-
-## Changes Made to Fix Tests
-
-1. Updated FluentValidation from 12.1.0 to 12.1.1 to resolve dependency conflicts
-2. Added LocalStack resource configuration in the test fixture (EventBridge replaces RabbitMQ, see ADR-0004)
-3. Fixed connection string name to match infrastructure expectations (`orderingDb` lowercase)
-4. Added necessary Aspire using directives for proper type resolution
+- **Startup times out**: Docker isn't running, or port 8000 is taken (for example by an Aspire session
+  started with `dotnet run --project src/AppHost`).
+- **Missing .NET 10 runtime** (only a newer one installed): run with `DOTNET_ROLL_FORWARD=Major`.

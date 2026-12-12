@@ -16,6 +16,8 @@ pnpm build        # Production build
 pnpm lint         # ESLint
 ```
 
+`next` and `@opennextjs/aws` are upgraded together: OpenNext reimplements Next's cache internals, and a mismatch silently freezes every ISR page (issue #218, ADR-0020). `pnpm test` includes `lib/opennext-compat.test.ts`, which checks the peer range.
+
 TypeScript build errors are intentionally suppressed in `next.config.mjs` (`ignoreBuildErrors: true`) — use `tsc --noEmit` to check types separately.
 
 ## Architecture

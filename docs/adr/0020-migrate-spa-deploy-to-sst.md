@@ -234,17 +234,28 @@ judged worth the added complexity of running two deploy pipelines and two domain
 - SST's own OpenNext version defaults silently diverge from this repo's pinned version and
   `open-next.config.ts` overrides unless explicitly overridden (`buildCommand`) — an easy trap to
   reintroduce on a future SST upgrade if this ADR's reasoning isn't rechecked.
+- `@opennextjs/aws` reimplements Next.js's cache internals, so a Next.js upgrade alone can break ISR
+  with no build or deploy error. It happened in December 2026 (issue #218): next 16.4.0 started
+  storing pages under `/route-cache/<kind>/<sha>/$<path>` keys, which `@opennextjs/aws` 4.0.3 never
+  wrote to the tag cache. `revalidateTag()` and the CloudFront invalidation both ran, but the server
+  kept answering `x-nextjs-cache: HIT` from the old entry, so every ISR page stayed frozen for two
+  months. Fixed by moving to `@opennextjs/aws` 4.3.0 with next 16.4.6.
 
 ### Mitigation Strategies
 - Re-derive the `buildCommand` reasoning whenever `sst` or `@opennextjs/aws` is upgraded — don't
   assume either still needs (or still lacks) today's workarounds. Ditto for the "no
   `OPEN_NEXT_BUILD_ID` override needed" finding in Decision §4, which depends on OpenNext's adapter
   continuing to self-assign it.
+- Bump `next` and `@opennextjs/aws` together. `lib/opennext-compat.test.ts` (run by `pnpm test` in
+  CI) fails when the installed `next` is outside the installed `@opennextjs/aws`'s peer range. That
+  only helps while OpenNext declares a closed range: 4.0.3's `>=16.2.6` accepted the breaking 16.4.0,
+  which is why the end-to-end check below still matters after a Next.js upgrade.
 - After each deploy touching this pipeline, verify end to end: trigger a real
   `CatalogUpdatedEvent`/`ReviewCreatedEvent`, confirm the revalidator Lambda logs both the webhook
   call and the CloudFront invalidation (page paths *and* their `?_rsc=*` variants — soft navigations
   fetch the RSC payload as a separate CloudFront cache entry), then `curl -I` the affected path and
-  confirm `x-cache: Miss from cloudfront` with updated content.
+  confirm `x-cache: Miss from cloudfront` with updated content (and not `x-nextjs-cache: HIT` with
+  the old content, which means the server's own cache never went stale).
 - If a second stage/environment is added later, prefer validating SST's Nextjs component there
   before promoting further, even though this migration itself used a hard cutover for `dev`.
 
