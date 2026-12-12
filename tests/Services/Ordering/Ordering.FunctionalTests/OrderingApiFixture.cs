@@ -5,13 +5,19 @@ using Amazon.Runtime;
 namespace Ordering.FunctionalTests;
 
 // Ordering exposes no HTTP API anymore — ordersByCustomer/deleteOrder are AppSync direct DynamoDB
-// resolvers (ADR-0009) and the remaining Lambdas are event-driven. So this fixture boots the full
-// Aspire graph, waits for the dev seeder to provision + seed the `ordering` table, and hands tests
-// a DynamoDB Local client to exercise the same operations the resolvers perform (GSI1 query, DeleteItem).
+// resolvers (ADR-0009) and the remaining Lambdas are event-driven. So this fixture boots the AppHost
+// trimmed to DynamoDB Local + the Ordering seeder, waits for the seeder to provision + seed the
+// `ordering` table, and hands tests a DynamoDB Local client to exercise the same operations the
+// resolvers perform (GSI1 query, DeleteItem).
 public sealed class OrderingApiFixture : IAsyncLifetime
 {
-    // The full graph starts containers (DynamoDB Local, Elasticsearch), Lambdas, and the seeder.
+    // DynamoDB Local container + one seeder project.
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
+
+    // The only AppHost resources these tests use. The full graph (~57 resources: every Lambda is
+    // compiled and started through `dotnet run`, plus Elasticsearch/Kibana) took ~5 minutes to start
+    // and timed out in CI.
+    private static readonly HashSet<string> RequiredResources = ["dynamo", "ordering-data-seeder"];
 
     // DynamoDB Local is published on a fixed host port by the AppHost (WithHttpEndpoint(8000, 8000)).
     private const string DynamoDbUrl = "http://localhost:8000";
@@ -32,6 +38,12 @@ public sealed class OrderingApiFixture : IAsyncLifetime
 
         var appHost = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.AppHost>(["DcpPublisher:RandomizePorts=false"]);
+
+        // Parameters stay: they start nothing, and a kept resource may read one.
+        foreach (var resource in appHost.Resources
+                     .Where(r => r is not ParameterResource && !RequiredResources.Contains(r.Name))
+                     .ToList())
+            appHost.Resources.Remove(resource);
 
         _app = await appHost.BuildAsync(cts.Token);
         await _app.StartAsync(cts.Token);
