@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { satisfies } from './version-range.ts'
+import semver from 'semver'
 
 // OpenNext reimplements Next.js's cache internals, so a `next` outside the
 // installed @opennextjs/aws's peer range can deploy fine and still break ISR.
@@ -19,21 +19,7 @@ test('the installed next is inside @opennextjs/aws peer range', () => {
   const openNext = installed<{ version: string; peerDependencies: { next: string } }>('@opennextjs/aws')
   const range = openNext.peerDependencies.next
   assert.ok(
-    satisfies(next.version, range),
+    semver.satisfies(next.version, range),
     `next ${next.version} is outside @opennextjs/aws ${openNext.version}'s peer range "${range}": bump them together`,
   )
-})
-
-test('satisfies reads peer ranges the way npm does', () => {
-  const range = '>=15.5.29 <16 || >=16.4.5'
-  assert.equal(satisfies('15.5.29', range), true)
-  assert.equal(satisfies('15.9.0', range), true)
-  assert.equal(satisfies('16.0.0', range), false)
-  assert.equal(satisfies('16.4.0', range), false)
-  assert.equal(satisfies('16.4.5', range), true)
-  assert.equal(satisfies('17.0.0', range), true)
-  assert.equal(satisfies('16.4.0', '>=16.2.6'), true)
-  assert.equal(satisfies('2.0.0', '>1 <=2'), true)
-  assert.equal(satisfies('1.0.0', '=1.0.0'), true)
-  assert.throws(() => satisfies('16.5.0-canary.1', range))
 })
