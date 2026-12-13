@@ -5,10 +5,13 @@ import * as synthetics from 'aws-cdk-lib/aws-synthetics';
 import { buildSync } from 'esbuild';
 
 /**
- * The Playwright runtime the canaries run on. `@aws/synthetics-playwright` in package.json must
- * match it (dependabot ignores that package): bump the two together.
+ * The Playwright runtime the canaries run on. aws-cdk-lib has no constant past
+ * SYNTHETICS_NODEJS_PLAYWRIGHT_6_0 yet, so it is named here; switch to the constant once one exists.
+ * `@aws/synthetics-playwright` in package.json follows it (dependabot ignores that package): bump
+ * the two together. AWS has published the types only up to 7.0.0, behind this runtime; its release
+ * notes from 6.0 to 9.0 change browsers and dependencies, not the API the canaries use.
  */
-export const CANARY_RUNTIME = synthetics.Runtime.SYNTHETICS_NODEJS_PLAYWRIGHT_6_0;
+export const CANARY_RUNTIME = new synthetics.Runtime('syn-nodejs-playwright-9.1', synthetics.RuntimeFamily.NODEJS);
 
 /** What the syn-nodejs-playwright runtime provides: bundling them would ship a second copy. */
 const RUNTIME_MODULES = ['@aws/synthetics-playwright', 'playwright', 'playwright-core'];

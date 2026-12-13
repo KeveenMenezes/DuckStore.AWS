@@ -113,8 +113,10 @@ OpenNext stopped revalidating them — produced no error anywhere and was found 
   Brasília (`cron(0 11-23/4 ? * MON-FRI *)`, UTC), against the storefront URL `bin/app.ts`
   derives (`https://duckstore.<hostedZoneDomainName>`). That is when someone is around to act on
   a failure, and it keeps the runs inside the free tier.
-- The canary is **TypeScript**, typed by AWS's `@aws/synthetics-playwright` package (its version
-  matches the runtime's and moves with it). `infra/constructs/canary-code.ts` bundles it with the
+- The canary is **TypeScript** on `syn-nodejs-playwright-9.1`, typed by AWS's
+  `@aws/synthetics-playwright` package, which moves with the runtime (AWS publishes the types
+  behind the runtimes, 7.0.0 being the newest; AWS's release notes up to 9.0 change browsers and
+  dependencies, not that API). `infra/constructs/canary-code.ts` bundles it with the
   esbuild infra already has into one `index.mjs`, locally and in milliseconds, leaving out what
   the runtime provides; no build step outside `cdk synth`.
 - Each run has three steps: the **home** answers 200 and links to products (the first one is the
