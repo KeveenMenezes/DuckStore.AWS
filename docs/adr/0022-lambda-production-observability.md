@@ -12,6 +12,9 @@ tags:
 **Amended** — December 2026: §5 adds a synthetic check of the deployed storefront — the
 `duckstore-storefront` CloudWatch Synthetics canary in `MonitoringStack` ([#228](https://github.com/KeveenMenezes/DuckStore.AWS/issues/228)).
 
+**Amended** — December 2026: §6 adds CloudWatch RUM on the storefront and two Application Signals
+SLOs with burn-rate alarms ([#244](https://github.com/KeveenMenezes/DuckStore.AWS/issues/244)).
+
 ---
 
 ## Context
@@ -163,6 +166,90 @@ OpenNext stopped revalidating them — produced no error anywhere and was found 
 - Cost: 100 runs a month are free, then US$ 0.0012 per run; four weekday runs make at most 92 a
   month, so the canary costs about US$ 0.20/month, the two alarms.
 
+### 6. Real users and availability objectives (amendment, December 2026)
+
+The canary walks one synthetic path four times a weekday, and every alarm so far fires per event
+(a DLQ message, a failed run). Nothing showed what real browsers meet, and nothing said how much
+failure is acceptable before someone should act.
+
+**CloudWatch RUM.**
+- An app monitor, `duckstore-storefront`, lives in `MonitoringStack` for the storefront's domain
+  (the host of `storefrontUrl`; RUM drops events from any other domain), with the `errors`,
+  `performance` and `http` telemetries. `cwLogEnabled` is off: the events stay in RUM, with no
+  copy in CloudWatch Logs to retain or pay for.
+- Browsers send events **unsigned, through the app monitor's resource-based policy**
+  (`rum:PutRumEvents` for `*` on its own ARN), with no Cognito identity pool. An unauthenticated
+  pool would hand the same public write right to anyone through more moving parts, and the
+  customers' user pool stays out of it.
+- The web client is `aws-rum-web`, bundled from npm (no CDN script, so `script-src` is
+  unchanged), started by the client component `shared/layout/rum-monitor.tsx` in the root layout
+  and loaded as a lazy chunk. It starts only in the browser and only when
+  `NEXT_PUBLIC_RUM_APP_MONITOR_ID` is set, so local runs and Aspire have no RUM. Its settings are a
+  pure module, `lib/observability/rum-config.ts`, tested with `node --test`:
+  - **no PII**: `allowCookies: false` (no `cwr_s`/`cwr_u` cookies, so no persistent user or
+    session id); `/checkout`, every `/my-*` page and `/api/*` are excluded pages, where the client
+    records nothing at all; `http` records only `/api/graphql` — method, URL and status, never a
+    body;
+  - **the BFF's latency comes from `performance`**, not `http`: aws-rum-web's `http` events carry
+    no duration (it times calls only through X-Ray), and its resource plugin drops every
+    fetch/XHR by default. The config's `ignore` keeps that rule except for `/api/graphql`, and
+    `recordAllTypes` adds `other` (a fetch's resource type), so every BFF call becomes a resource
+    event with its duration instead of competing for the ten sampled `other`/image events of a
+    page load;
+  - `signing: false`, `enableXRay: false` (the BFF's AppSync calls are already traced server-side,
+    §3, and the header would reach AppSync through the BFF for nothing);
+  - `sessionSampleRate` from `NEXT_PUBLIC_RUM_SAMPLE_RATE`: **1 in dev**, where the traffic is ours
+    and the canary's and a lower rate would leave RUM empty, **0.25 in production**.
+- `MonitoringStack` exports the monitor's id as `DuckStoreMonitoringStack-RumAppMonitorId`, and
+  `sst.config.ts` reads it with `aws.cloudformation.getExportOutput` (as it does for AppSync) into
+  `NEXT_PUBLIC_RUM_APP_MONITOR_ID`, beside `NEXT_PUBLIC_RUM_REGION` and the sample rate. SST is not
+  a CDK stack, so this is no `Fn.importValue` lock between stacks; it does set the **deploy order:
+  `MonitoringStack` before the SPA** — `getExportOutput` fails the SST deploy when the export is
+  missing (a new account or stage, or the SPA deployed before the stack), so a deployed stage
+  always runs RUM; only `pnpm dev` and Aspire run without it. `next.config.mjs` adds
+  `https://dataplane.rum.<region>.amazonaws.com` to the CSP's `connect-src` only when the id is set.
+- How to read it: CloudWatch → RUM → `duckstore-storefront` (page loads, Web Vitals, JS errors by
+  page and browser, `/api/graphql` calls with their status, and their latency among the page's
+  resource requests).
+
+**SLOs in Application Signals.** Both are **request-based** on plain CloudWatch metrics, so no
+Application Signals instrumentation is needed. The first SLO's deploy creates the service-linked
+role (CloudFormation's create handler calls `iam:CreateServiceLinkedRole`); there is no separate
+account setup.
+- `storefront-availability`: green `duckstore-storefront` runs over runs — good =
+  `SuccessPercent` `Sum` / 100, total = `SuccessPercent` `SampleCount` (each run publishes it once,
+  100 or 0), **95% over 30 rolling days**. About 92 runs a month: at 99% a single failure would
+  breach the goal and the SLO would be one more per-event alarm; 95% leaves about four.
+- `checkout-saga-reliability`: `checkout-saga` executions that did not fail or time out — bad =
+  `ExecutionsFailed` + `ExecutionsTimedOut`, total = `ExecutionsStarted` (`AWS/States`),
+  **99% over 30 rolling days**. Refusals end `SUCCEEDED` (ADR-0050), so only real faults count.
+- An SLO on RUM's own metrics (JS error rate, LCP) waits for real data to set its goal.
+- **One burn-rate alarm per SLO**, into `duckstore-alerts`, on ALARM and on OK, on the `BurnRate`
+  metric Application Signals publishes per look-back window (`AWS/ApplicationSignals`,
+  dimensions `SloName` and `BurnRateWindowMinutes`). Burn rate is the window's error rate over the
+  error budget (100% − goal); the threshold is the console's formula, budget share × interval /
+  window:
+  - `storefront-availability-burn-rate`: a **7-day** window (the canary is sparse, so shorter
+    windows hold one or two runs), **25%** of the budget → burn rate > 1.07, i.e. two or more of a
+    week's ~20 runs failed. A single failure stays with `duckstore-storefront-failed`.
+  - `checkout-saga-reliability-budget-burn`: a **1-day** window, **10%** of the budget → burn rate
+    > 3, i.e. more than 3% of a day's executions failed or timed out, **and at least two** of them.
+    Dev runs 1–15 checkouts a day, where a single fault is already over 3%: the burn alarm alone
+    (`checkout-saga-reliability-burn-rate`) would repeat `checkout-saga-failed` for each fault.
+    So it has no action, and a composite alarm notifies only when it and
+    `checkout-saga-reliability-faults` (failed + timed-out executions ≥ 2 over the last day) are
+    both in ALARM. The composite has a new name because the burn alarm keeps its own.
+  Missing data is not breaching (no runs, no checkouts). Both alarms join the
+  `duckstore-storefront-alarms` push rule of §5.
+- Everything in §6 is created only when `storefrontUrl` is set, like the canary.
+- How to read it: CloudWatch → Application Signals → Service Level Objectives (attainment, error
+  budget left, burn rate).
+
+**Cost** (AWS pricing, December 2026): RUM US$ 1 per 100,000 events, the first million free on
+first use; an SLO makes 2 signals per one-minute period, US$ 1.50 per million — about US$ 0.13 a
+month each, free for the first three months; each metric alarm US$ 0.10 a month, the composite
+US$ 0.50. Dev stays in cents.
+
 ---
 
 ## Applies To
@@ -175,6 +262,8 @@ OpenNext stopped revalidating them — produced no error anywhere and was found 
 - `src/Services/User/User.Function/Startup.cs`
 - `infra/constructs/*-lambdas.ts` — enable `Tracing.ACTIVE`
 - `infra/stacks/monitoring-stack.ts`, `infra/canaries/storefront/`, `infra/constructs/canary-code.ts` — the storefront canary (§5)
+- `infra/stacks/monitoring-stack.ts` — the RUM app monitor, the SLOs and their burn-rate alarms (§6)
+- `src/WebApps/Shopping.Web.SPA.React/lib/observability/rum-config.ts`, `shared/layout/rum-monitor.tsx`, `app/layout.tsx`, `next.config.mjs` (CSP), `sst.config.ts` — the RUM web client (§6)
 
 ---
 

@@ -65,7 +65,7 @@ new MonitoringStack(app, 'DuckStoreMonitoringStack', {
   storefrontUrl: spaDomainUrl,
   alertsMobileDeviceArn: app.node.tryGetContext('alertsMobileDeviceArn') ?? process.env.ALERTS_MOBILE_DEVICE_ARN,
   description:
-    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, and the duckstore-storefront Synthetics canary',
+    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, the duckstore-storefront Synthetics canary and CloudWatch RUM app monitor, and the Application Signals SLOs with their burn-rate alarms',
 });
 
 // Deploy first (alongside Monitoring): every service stack below imports the

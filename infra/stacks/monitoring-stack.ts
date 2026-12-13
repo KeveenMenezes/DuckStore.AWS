@@ -1,7 +1,9 @@
 import * as cdk from 'aws-cdk-lib';
+import * as applicationsignals from 'aws-cdk-lib/aws-applicationsignals';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as notifications from 'aws-cdk-lib/aws-notifications';
+import * as rum from 'aws-cdk-lib/aws-rum';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
@@ -15,7 +17,9 @@ export interface MonitoringStackProps extends cdk.StackProps {
   readonly alertsEmail?: string;
   /**
    * The storefront the duckstore-storefront canary checks (e.g. https://duckstore.dev.keveenmenezes.com).
-   * Optional so a stack without a deployed storefront still synthesizes; no canary is created then.
+   * Optional so a stack without a deployed storefront still synthesizes; no canary, RUM app monitor,
+   * SLO or burn-rate alarm is created then (the SPA reads the RUM export, so without it the SPA
+   * would not deploy anyway).
    */
   readonly storefrontUrl?: string;
   /**
@@ -29,6 +33,36 @@ export interface MonitoringStackProps extends cdk.StackProps {
 const STOREFRONT_CANARY_NAME = 'duckstore-storefront';
 const FAILED_ALARM_NAME = `${STOREFRONT_CANARY_NAME}-failed`;
 const NOT_RUNNING_ALARM_NAME = `${STOREFRONT_CANARY_NAME}-not-running`;
+
+/** CloudWatch RUM app monitor of the storefront (ADR-0022 §6). sst.config.ts reads its id by this export. */
+const RUM_APP_MONITOR_NAME = 'duckstore-storefront';
+export const RUM_APP_MONITOR_ID_EXPORT = 'DuckStoreMonitoringStack-RumAppMonitorId';
+
+/** The checkout saga's Express state machine (infra/constructs/checkout-saga.ts, ADR-0050). */
+const CHECKOUT_SAGA_NAME = 'checkout-saga';
+
+/** Every SLO here is judged over the last 30 days. */
+const SLO_INTERVAL_DAYS = 30;
+const SLO_INTERVAL_MINUTES = SLO_INTERVAL_DAYS * 24 * 60;
+
+/**
+ * An SLO and the one burn-rate alarm watching it. `budgetPercent` of the error budget burnt within
+ * `windowMinutes` raises the alarm; the threshold follows from the SLO console's own formula,
+ * burn rate threshold = budget% × interval / window.
+ */
+interface SloAlarmSpec {
+  readonly sloName: string;
+  readonly windowMinutes: number;
+  readonly budgetPercent: number;
+  readonly description: string;
+  /**
+   * For a low-volume SLO: the bad requests in the window and how many must be seen before the burn
+   * counts. On a day of a dozen requests one fault is already a burst of burn, and a single fault
+   * has its own per-event alarm; with a guard, a composite alarm (burn AND enough faults) is the
+   * one that notifies.
+   */
+  readonly minBad?: { readonly metric: cloudwatch.IMetric; readonly count: number };
+}
 
 /**
  * Shared alerting: the duckstore-alerts SNS topic every CloudWatch alarm
@@ -62,12 +96,14 @@ export class MonitoringStack extends cdk.Stack {
     }
 
     if (props.storefrontUrl) {
-      this.addStorefrontCanary(props.storefrontUrl);
-      this.addAlarmPush(props.alertsMobileDeviceArn);
+      const canary = this.addStorefrontCanary(props.storefrontUrl);
+      this.addStorefrontRum(props.storefrontUrl);
+      const sloAlarms = this.addServiceLevelObjectives(canary);
+      this.addAlarmPush(props.alertsMobileDeviceArn, sloAlarms);
     }
   }
 
-  private addStorefrontCanary(storefrontUrl: string): void {
+  private addStorefrontCanary(storefrontUrl: string): synthetics.Canary {
     // Screenshots, HAR and logs of each run. Nobody reads them after a few days, so they
     // expire; DESTROY + autoDeleteObjects like the stack's other buckets (ManagementStack,
     // ProductImagesStack).
@@ -126,15 +162,246 @@ export class MonitoringStack extends cdk.Stack {
     });
     notRunningAlarm.addAlarmAction(new cloudwatchActions.SnsAction(this.alertsTopic));
     notRunningAlarm.addOkAction(new cloudwatchActions.SnsAction(this.alertsTopic));
+
+    return canary;
   }
 
   /**
-   * The canary's alarms as push notifications on the AWS Console Mobile Application, through AWS
-   * User Notifications (free): both alarms, on ALARM and on OK, so the phone also hears when one
-   * clears. The app's device joins as a channel when its ARN is passed; picking this configuration
+   * CloudWatch RUM for the storefront (ADR-0022 §6): what real browsers meet — JS errors, Web Vitals,
+   * page load times and the calls to the BFF. The web client lives in the SPA
+   * (shared/layout/rum-monitor.tsx), which gets this monitor's id through the export below.
+   */
+  private addStorefrontRum(storefrontUrl: string): void {
+    const appMonitorArn = this.formatArn({
+      service: 'rum',
+      resource: 'appmonitor',
+      resourceName: RUM_APP_MONITOR_NAME,
+    });
+
+    const appMonitor = new rum.CfnAppMonitor(this, 'StorefrontRum', {
+      name: RUM_APP_MONITOR_NAME,
+      domain: new URL(storefrontUrl).hostname,
+      // The web client takes its settings from the SPA's own config (lib/observability/rum-config.ts,
+      // where the PII rules are tested); these mirror it for the console.
+      appMonitorConfiguration: {
+        allowCookies: false,
+        enableXRay: false,
+        sessionSampleRate: 1,
+        telemetries: ['errors', 'performance', 'http'],
+      },
+      // Events stay in RUM only: no copy in CloudWatch Logs, so nothing else to retain or pay for.
+      cwLogEnabled: false,
+      // Lets the browser send events unsigned, with no Cognito identity pool: an unauthenticated
+      // pool would only hand the same public write right to anyone, through more moving parts.
+      // RUM drops events for other domains than the one above.
+      resourcePolicy: {
+        policyDocument: JSON.stringify({
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Sid: 'StorefrontBrowsersPutEvents',
+              Effect: 'Allow',
+              Principal: '*',
+              Action: 'rum:PutRumEvents',
+              Resource: appMonitorArn,
+            },
+          ],
+        }),
+      },
+    });
+
+    // Read by sst.config.ts (aws.cloudformation.getExportOutput), not by another CDK stack, so no
+    // Fn.importValue lock is created; deploy this stack before the SPA.
+    new cdk.CfnOutput(this, 'RumAppMonitorId', {
+      value: appMonitor.attrId,
+      exportName: RUM_APP_MONITOR_ID_EXPORT,
+      description: `Id of the ${RUM_APP_MONITOR_NAME} CloudWatch RUM app monitor (NEXT_PUBLIC_RUM_APP_MONITOR_ID of the SPA)`,
+    });
+  }
+
+  /**
+   * Availability objectives in CloudWatch Application Signals (ADR-0022 §6), each watched by one
+   * burn-rate alarm into duckstore-alerts instead of one more per-event alarm. Both are
+   * request-based on plain CloudWatch metrics, so no Application Signals instrumentation is needed;
+   * CloudFormation creates the service-linked role on the first SLO.
+   *
+   * Returns the burn-rate alarm names, for the push notification rule.
+   */
+  private addServiceLevelObjectives(canary: synthetics.Canary): string[] {
+    const rollingInterval = { rollingInterval: { duration: SLO_INTERVAL_DAYS, durationUnit: 'DAY' } };
+    const metricStat = (namespace: string, metricName: string, dimension: { name: string; value: string }, stat: string) => ({
+      metric: { namespace, metricName, dimensions: [dimension] },
+      period: 60,
+      stat,
+    });
+
+    // Storefront: the share of green canary runs. ~92 runs a month, so 95% leaves a budget of about
+    // 4 failed runs; at 99% a single failure would breach it, and the SLO would be one more
+    // per-event alarm.
+    const canaryDimension = { name: 'CanaryName', value: canary.canaryName };
+    const storefront = new applicationsignals.CfnServiceLevelObjective(this, 'StorefrontAvailabilitySlo', {
+      name: 'storefront-availability',
+      description: `Share of green ${STOREFRONT_CANARY_NAME} canary runs: home and a product page up, with live price and stock.`,
+      requestBasedSli: {
+        requestBasedSliMetric: {
+          // Each run publishes SuccessPercent once, 100 or 0: its count is the runs, its sum / 100 the green ones.
+          totalRequestCountMetric: [
+            { id: 'runs', metricStat: metricStat('CloudWatchSynthetics', 'SuccessPercent', canaryDimension, 'SampleCount'), returnData: true },
+          ],
+          monitoredRequestCountMetric: {
+            goodCountMetric: [
+              { id: 'green', metricStat: metricStat('CloudWatchSynthetics', 'SuccessPercent', canaryDimension, 'Sum'), returnData: false },
+              { id: 'good', expression: 'green / 100', returnData: true },
+            ],
+          },
+        },
+      },
+      goal: { attainmentGoal: 95, interval: rollingInterval },
+      // Runs are sparse (four a weekday), so the window is a week, the longest allowed: two failed
+      // runs in it burn more than a quarter of the budget, one alone does not (the -failed alarm
+      // already reports single failures).
+      burnRateConfigurations: [{ lookBackWindowMinutes: 7 * 24 * 60 }],
+    });
+    // The canary's metrics only exist once it has run; ordering the SLO after it keeps the first
+    // deploy from validating a metric the stack is still creating.
+    storefront.node.addDependency(canary);
+
+    // Checkout: the share of checkout-saga executions that did not fail or time out. Refusals
+    // (price changed, invalid card, cart changed…) end SUCCEEDED (ADR-0050 §8), so only real faults
+    // count against it.
+    const sagaArn = this.formatArn({
+      service: 'states',
+      resource: 'stateMachine',
+      resourceName: CHECKOUT_SAGA_NAME,
+      arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+    });
+    const sagaDimension = {
+      name: 'StateMachineArn',
+      value: sagaArn,
+    };
+    new applicationsignals.CfnServiceLevelObjective(this, 'CheckoutReliabilitySlo', {
+      name: 'checkout-saga-reliability',
+      description: `Share of ${CHECKOUT_SAGA_NAME} executions that did not fail or time out (refusals succeed and count as good).`,
+      requestBasedSli: {
+        requestBasedSliMetric: {
+          totalRequestCountMetric: [
+            { id: 'started', metricStat: metricStat('AWS/States', 'ExecutionsStarted', sagaDimension, 'Sum'), returnData: true },
+          ],
+          monitoredRequestCountMetric: {
+            badCountMetric: [
+              { id: 'failed', metricStat: metricStat('AWS/States', 'ExecutionsFailed', sagaDimension, 'Sum'), returnData: false },
+              { id: 'timedOut', metricStat: metricStat('AWS/States', 'ExecutionsTimedOut', sagaDimension, 'Sum'), returnData: false },
+              { id: 'bad', expression: 'FILL(failed, 0) + FILL(timedOut, 0)', returnData: true },
+            ],
+          },
+        },
+      },
+      goal: { attainmentGoal: 99, interval: rollingInterval },
+      // A day: with dev's handful of checkouts, a shorter window turns one fault into an alarm the
+      // per-execution checkout-saga-failed alarm already raises.
+      burnRateConfigurations: [{ lookBackWindowMinutes: 24 * 60 }],
+    });
+
+    return [
+      this.addBurnRateAlarm({
+        sloName: 'storefront-availability',
+        windowMinutes: 7 * 24 * 60,
+        budgetPercent: 25,
+        description: `The storefront burnt over a quarter of its 30-day error budget in a week: two or more ${STOREFRONT_CANARY_NAME} runs failed in 7 days (SLO storefront-availability, 95%).`,
+      }),
+      this.addBurnRateAlarm({
+        sloName: 'checkout-saga-reliability',
+        windowMinutes: 24 * 60,
+        budgetPercent: 10,
+        description: `The checkout burnt over 10% of its 30-day error budget in a day: more than 3% of ${CHECKOUT_SAGA_NAME} executions, and at least two, failed or timed out (SLO checkout-saga-reliability, 99%).`,
+        // Dev runs 1-15 checkouts a day, where one fault is over 3%: without this the burn alarm
+        // would repeat checkout-saga-failed for every single fault.
+        minBad: { metric: this.sagaFaults(sagaArn), count: 2 },
+      }),
+    ];
+  }
+
+  /** Failed plus timed-out executions of a state machine over the last day (the SLO's bad count). */
+  private sagaFaults(stateMachineArn: string): cloudwatch.IMetric {
+    const metric = (metricName: string) =>
+      new cloudwatch.Metric({
+        namespace: 'AWS/States',
+        metricName,
+        dimensionsMap: { StateMachineArn: stateMachineArn },
+        statistic: 'Sum',
+        period: cdk.Duration.days(1),
+      });
+    return new cloudwatch.MathExpression({
+      expression: 'FILL(failed, 0) + FILL(timedOut, 0)',
+      usingMetrics: { failed: metric('ExecutionsFailed'), timedOut: metric('ExecutionsTimedOut') },
+      label: 'Failed or timed-out executions',
+      period: cdk.Duration.days(1),
+    });
+  }
+
+  /**
+   * One alarm on the BurnRate metric Application Signals publishes for each look-back window of an
+   * SLO (namespace AWS/ApplicationSignals, dimensions SloName and BurnRateWindowMinutes). The one
+   * that notifies does so on OK too: a burn alarm can stay up for days, and the clear is news.
+   *
+   * Returns the name of the alarm that notifies: the burn-rate alarm itself, or with `minBad` the
+   * composite `<slo>-budget-burn` (a new name, since an alarm name already deployed cannot be
+   * reused by a composite in the same update).
+   */
+  private addBurnRateAlarm(spec: SloAlarmSpec): string {
+    const alarmName = `${spec.sloName}-burn-rate`;
+    const threshold = (spec.budgetPercent / 100) * (SLO_INTERVAL_MINUTES / spec.windowMinutes);
+    const alarm = new cloudwatch.Alarm(this, `${spec.sloName}BurnRateAlarm`, {
+      alarmName,
+      alarmDescription: spec.description,
+      metric: new cloudwatch.Metric({
+        namespace: 'AWS/ApplicationSignals',
+        metricName: 'BurnRate',
+        dimensionsMap: { SloName: spec.sloName, BurnRateWindowMinutes: String(spec.windowMinutes) },
+        statistic: 'Maximum',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: Math.round(threshold * 100) / 100,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    const notifying = spec.minBad ? this.addBurnGuard(spec, alarm) : alarm;
+    notifying.addAlarmAction(new cloudwatchActions.SnsAction(this.alertsTopic));
+    notifying.addOkAction(new cloudwatchActions.SnsAction(this.alertsTopic));
+    return notifying.alarmName;
+  }
+
+  /** The burn alarm AND at least `minBad.count` bad requests in the window: the alarm that notifies. */
+  private addBurnGuard(spec: SloAlarmSpec, burn: cloudwatch.Alarm): cloudwatch.CompositeAlarm {
+    const minBad = spec.minBad!;
+    const faults = new cloudwatch.Alarm(this, `${spec.sloName}FaultsAlarm`, {
+      alarmName: `${spec.sloName}-faults`,
+      alarmDescription: `At least ${minBad.count} bad requests of SLO ${spec.sloName} in its burn-rate window; no action of its own, it guards ${spec.sloName}-budget-burn.`,
+      metric: minBad.metric,
+      threshold: minBad.count,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    return new cloudwatch.CompositeAlarm(this, `${spec.sloName}BudgetBurnAlarm`, {
+      compositeAlarmName: `${spec.sloName}-budget-burn`,
+      alarmDescription: spec.description,
+      alarmRule: cloudwatch.AlarmRule.allOf(
+        cloudwatch.AlarmRule.fromAlarm(burn, cloudwatch.AlarmState.ALARM),
+        cloudwatch.AlarmRule.fromAlarm(faults, cloudwatch.AlarmState.ALARM),
+      ),
+    });
+  }
+
+  /**
+   * The canary's and the SLOs' burn-rate alarms as push notifications on the AWS Console Mobile
+   * Application, through AWS User Notifications (free): every one of them, on ALARM and on OK, so
+   * the phone also hears when one clears. The configuration keeps its first name, so a rename
+   * does not replace it and unpair the device. The app's device joins as a channel when its ARN is passed; picking this configuration
    * in the app's Notifications tab works too.
    */
-  private addAlarmPush(mobileDeviceArn: string | undefined): void {
+  private addAlarmPush(mobileDeviceArn: string | undefined, sloAlarmNames: string[]): void {
     // A notification configuration needs a notification hub in the Region its events come from.
     // The hub is account setup, not part of this stack: one per Region, account-wide, and AWS
     // refuses to deregister the last active one, so a stack owning it could never delete or roll
@@ -146,7 +413,7 @@ export class MonitoringStack extends cdk.Stack {
       aggregationDuration: 'NONE',
     });
 
-    // One rule for both alarms: User Notifications identifies a rule by configuration, source and
+    // One rule for every alarm: User Notifications identifies a rule by configuration, source and
     // event type, so a second rule with the same source and type collides with the first.
     new notifications.CfnEventRule(this, 'StorefrontAlarmsPush', {
       notificationConfigurationArn: config.attrArn,
@@ -154,7 +421,10 @@ export class MonitoringStack extends cdk.Stack {
       eventType: 'CloudWatch Alarm State Change',
       regions: [this.region],
       eventPattern: JSON.stringify({
-        detail: { alarmName: [FAILED_ALARM_NAME, NOT_RUNNING_ALARM_NAME], state: { value: ['ALARM', 'OK'] } },
+        detail: {
+          alarmName: [FAILED_ALARM_NAME, NOT_RUNNING_ALARM_NAME, ...sloAlarmNames],
+          state: { value: ['ALARM', 'OK'] },
+        },
       }),
     });
 
