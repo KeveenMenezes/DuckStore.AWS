@@ -130,38 +130,33 @@ export class MonitoringStack extends cdk.Stack {
 
   /**
    * The canary's alarms as push notifications on the AWS Console Mobile Application, through AWS
-   * User Notifications (free): the same transitions the duckstore-alerts e-mail gets — ALARM for
-   * both alarms, and OK for -not-running. The app's device joins as a channel when its ARN is
-   * passed; picking this configuration in the app's Notifications tab works too.
+   * User Notifications (free): both alarms, on ALARM and on OK, so the phone also hears when one
+   * clears. The app's device joins as a channel when its ARN is passed; picking this configuration
+   * in the app's Notifications tab works too.
    */
   private addAlarmPush(mobileDeviceArn: string | undefined): void {
-    // A notification configuration needs a hub in the Region its events come from. The account
-    // had none, so this stack owns it. A hub is one per Region and account-wide: deploy this stack
-    // before creating any notification in the console or the mobile app (a hub registered there
-    // first makes this create fail and the deploy roll back), and keep console-made
-    // configurations out of this account, since deleting the stack deregisters the hub.
-    const hub = new notifications.CfnNotificationHub(this, 'NotificationHub', { region: this.region });
-
+    // A notification configuration needs a notification hub in the Region its events come from.
+    // The hub is account setup, not part of this stack: one per Region, account-wide, and AWS
+    // refuses to deregister the last active one, so a stack owning it could never delete or roll
+    // it back (the first deploy did exactly that and left it registered). Register it once per
+    // account: aws notifications register-notification-hub --notification-hub-region <region>.
     const config = new notifications.CfnNotificationConfiguration(this, 'StorefrontAlarmPush', {
       name: `${STOREFRONT_CANARY_NAME}-alarms`,
       description: `${STOREFRONT_CANARY_NAME} canary alarms`,
       aggregationDuration: 'NONE',
     });
-    config.node.addDependency(hub);
 
-    const rules: Record<string, { alarmName: string; states: string[] }> = {
-      StorefrontFailedPush: { alarmName: FAILED_ALARM_NAME, states: ['ALARM'] },
-      StorefrontNotRunningPush: { alarmName: NOT_RUNNING_ALARM_NAME, states: ['ALARM', 'OK'] },
-    };
-    for (const [id, { alarmName, states }] of Object.entries(rules)) {
-      new notifications.CfnEventRule(this, id, {
-        notificationConfigurationArn: config.attrArn,
-        source: 'aws.cloudwatch',
-        eventType: 'CloudWatch Alarm State Change',
-        regions: [this.region],
-        eventPattern: JSON.stringify({ detail: { alarmName: [alarmName], state: { value: states } } }),
-      });
-    }
+    // One rule for both alarms: User Notifications identifies a rule by configuration, source and
+    // event type, so a second rule with the same source and type collides with the first.
+    new notifications.CfnEventRule(this, 'StorefrontAlarmsPush', {
+      notificationConfigurationArn: config.attrArn,
+      source: 'aws.cloudwatch',
+      eventType: 'CloudWatch Alarm State Change',
+      regions: [this.region],
+      eventPattern: JSON.stringify({
+        detail: { alarmName: [FAILED_ALARM_NAME, NOT_RUNNING_ALARM_NAME], state: { value: ['ALARM', 'OK'] } },
+      }),
+    });
 
     if (mobileDeviceArn) {
       new notifications.CfnChannelAssociation(this, 'StorefrontAlarmPushDevice', {
