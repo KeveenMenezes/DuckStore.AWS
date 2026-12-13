@@ -94,6 +94,10 @@ Each feature exposes a custom hook (`use-auth.ts`, `use-cart.ts`, etc.) that wra
 
 Driven by GraphQL through the `api/` client: `features/products/services/products.service.ts` calls `getProducts()`/`getProduct()`/`getRawCategories()`, which resolve to `/api/graphql` (dev: Yoga + DynamoDB Local; prod: BFF proxy to AppSync). There is no static/mock product data file anymore — everything is fetched.
 
+### Real-user monitoring
+
+CloudWatch RUM (ADR-0022 §6): `shared/layout/rum-monitor.tsx`, rendered by `app/layout.tsx`, lazy-loads `aws-rum-web` in the browser only when `NEXT_PUBLIC_RUM_APP_MONITOR_ID` is set (SST passes it from the `DuckStoreMonitoringStack-RumAppMonitorId` export, and the SST deploy fails without it; local and Aspire run without RUM). Its settings live in `lib/observability/rum-config.ts`, tested by `pnpm test`: no RUM cookies, no signing or X-Ray, `/checkout`, `/my-*` and `/api/*` excluded, HTTP telemetry only for `/api/graphql`, whose latency is recorded by the `performance` telemetry (its `ignore` lets those fetches through; aws-rum-web's `http` events have no duration). A new page holding personal data needs its own `pagesToExclude` entry and test. `next.config.mjs` adds the RUM dataplane to the CSP's `connect-src` only when the id is set.
+
 ### Pages
 
 Per the `rendering-strategy` skill: SSR for personalized data, SSG for content identical to every user, ISR (invalidated by webhook, never TTL) for static content that changes on writes elsewhere.

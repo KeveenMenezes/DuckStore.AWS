@@ -1,6 +1,13 @@
 const imageCdn = (process.env.NEXT_PUBLIC_IMAGE_CDN_URL ?? '').replace(/\/$/, '')
 const imgSrc = ["'self'", 'data:', 'blob:', imageCdn].filter(Boolean).join(' ')
 
+// CloudWatch RUM (ADR-0022 §6): the browser posts its events straight to the RUM data plane of the
+// app monitor's Region. Only when sst.config.ts passes an app monitor id; local dev sends nothing.
+const rumEndpoint = process.env.NEXT_PUBLIC_RUM_APP_MONITOR_ID
+  ? `https://dataplane.rum.${process.env.NEXT_PUBLIC_RUM_REGION || 'us-east-1'}.amazonaws.com`
+  : ''
+const connectSrc = ["'self'", rumEndpoint].filter(Boolean).join(' ')
+
 // `script-src` deliberately allows 'unsafe-inline' and carries no nonce. Every route here is
 // prerendered and served from the CloudFront edge, and a nonce has to be unique per response —
 // generating one forces dynamic rendering and gives up the CDN cache for the whole site. The
@@ -14,9 +21,10 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   `img-src ${imgSrc}`,
   "font-src 'self'",
-  // The browser only ever talks to the same-origin BFF (/api/graphql). Setting
-  // NEXT_PUBLIC_APPSYNC_URL to let it call AppSync directly would need that origin added here.
-  "connect-src 'self'",
+  // The browser only ever talks to the same-origin BFF (/api/graphql), plus the RUM data plane
+  // above. Setting NEXT_PUBLIC_APPSYNC_URL to let it call AppSync directly would need that origin
+  // added here.
+  `connect-src ${connectSrc}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -75,6 +75,12 @@ export default $config({
       name: "DuckStoreAppSyncStack-UserPoolId",
     }).value;
 
+    // CloudWatch RUM app monitor (ADR-0022 §6), owned by DuckStoreMonitoringStack — deploy that
+    // stack first. Its id is a generated UUID, so it is read here like the AppSync exports above.
+    const rumAppMonitorId = aws.cloudformation.getExportOutput({
+      name: "DuckStoreMonitoringStack-RumAppMonitorId",
+    }).value;
+
     // BFF-owned session store (ADR-0041). Cognito's access/id tokens are 1h-lived while a session
     // is 30 days; keeping the tokens here — instead of in browser cookies — is what lets them be
     // refreshed transparently, keeps the 30-day refresh token off the client entirely, and makes
@@ -195,6 +201,12 @@ export default $config({
         // Read at build time by next.config.mjs (CSP img-src) and shared/lib/site.ts, which gates
         // robots/sitemap on it — only `production` is allowed to be indexed.
         NEXT_PUBLIC_ENVIRONMENT: environmentName,
+        // Read at build time by shared/layout/rum-monitor.tsx and next.config.mjs (CSP connect-src).
+        // Every session is sampled outside production: dev traffic is a handful of sessions a day
+        // (ours and the canary's), and a lower rate would leave RUM empty (ADR-0022 §6).
+        NEXT_PUBLIC_RUM_APP_MONITOR_ID: rumAppMonitorId,
+        NEXT_PUBLIC_RUM_REGION: aws.getRegionOutput().name,
+        NEXT_PUBLIC_RUM_SAMPLE_RATE: environmentName === "production" ? "0.25" : "1",
       },
       // Attaches the policy above to every cache behavior the Nextjs component creates (server,
       // image optimizer, and the static-asset behaviors).

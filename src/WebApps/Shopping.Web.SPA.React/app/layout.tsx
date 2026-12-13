@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { JetBrains_Mono, Inter } from 'next/font/google'
 import { Providers } from '@/shared/layout/providers'
 import { ThemeScript } from '@/features/theme/components/theme-script'
+import { RumMonitor } from '@/shared/layout/rum-monitor'
 import { imageCdnUrl, isIndexableEnvironment, siteUrl } from '@/shared/lib/site'
 import './globals.css'
 
@@ -61,6 +62,8 @@ export default function RootLayout({
       {imageCdnUrl && <link rel="preconnect" href={imageCdnUrl} crossOrigin="" />}
       <body className={`${_inter.variable} ${_jetBrainsMono.variable} font-sans antialiased`}>
         <ThemeScript />
+        {/* CloudWatch RUM (ADR-0022 §6); renders nothing, and does nothing without an app monitor id. */}
+        <RumMonitor />
         {/* Visible only once focused, so keyboard users can jump the sticky header on every route. */}
         <a
           href="#main-content"
