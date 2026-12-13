@@ -123,8 +123,8 @@ the `duckstore-alerts` topic; the CDK bootstrap roles, which trust the account i
   `GitHubActionsSpaDeployRole` leaves the same finding, archived by `github-actions-oidc-deploy-roles`, and
   raises no alert. No archive filter can tell the difference, so the rule is not a guard on `sub`: a change to
   those trust policies is reviewed as an access change on its own.
-- `duckstore-alerts` has no subscription unless `MonitoringStack` is deployed with an alerts e-mail
-  (`-c alertsEmail`); without one, the alert is published and nobody reads it.
+- `duckstore-alerts` has no subscription: a person hears of a finding through the push rule on ACTIVE
+  findings in `MonitoringStack` (ADR-0055 §5), on the AWS Console Mobile Application.
 
 ### Future Constraints
 - A new intended external access (another OIDC role, a cross-account role) MUST come with a narrow archive

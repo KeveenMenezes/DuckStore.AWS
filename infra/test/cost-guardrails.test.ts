@@ -9,16 +9,20 @@ import {
   ANOMALY_SUBSCRIPTION_NAME,
   CostGuardrails,
   CostGuardrailsProps,
+  ESTIMATED_CHARGES_ALARM_PREFIX,
   MONTHLY_BUDGET_NAME,
 } from '../constructs/cost-guardrails';
 
 const ACCOUNT = '111111111111';
 
-function synth(props: Omit<CostGuardrailsProps, 'alertsTopic'> = {}): { template: Template; topicRef: unknown } {
-  const stack = new cdk.Stack(new cdk.App(), 'Test', { env: { account: ACCOUNT, region: 'us-east-1' } });
+function synth(
+  props: Omit<CostGuardrailsProps, 'alertsTopic'> = {},
+  region = 'us-east-1',
+): { template: Template; topicRef: unknown; guardrails: CostGuardrails } {
+  const stack = new cdk.Stack(new cdk.App(), 'Test', { env: { account: ACCOUNT, region } });
   const topic = new sns.Topic(stack, 'Alerts', { topicName: 'duckstore-alerts' });
-  new CostGuardrails(stack, 'CostGuardrails', { alertsTopic: topic, ...props });
-  return { template: Template.fromStack(stack), topicRef: stack.resolve(topic.topicArn) };
+  const guardrails = new CostGuardrails(stack, 'CostGuardrails', { alertsTopic: topic, ...props });
+  return { template: Template.fromStack(stack), topicRef: stack.resolve(topic.topicArn), guardrails };
 }
 
 test('the budget is US$ 5 a month of gross cost, notifying the topic at 80 and 100 % of actual and forecast', () => {
@@ -105,8 +109,37 @@ test('the budget and the anomaly subscription wait for the topic policy', () => 
   }
 });
 
+test('the estimated charges alarm at 80 and 100 % of the budget, into the topic', () => {
+  const { template, topicRef, guardrails } = synth();
+
+  template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+  for (const [percent, threshold] of [[80, 4], [100, 5]]) {
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: `${ESTIMATED_CHARGES_ALARM_PREFIX}-${percent}pct`,
+      Namespace: 'AWS/Billing',
+      MetricName: 'EstimatedCharges',
+      Dimensions: [{ Name: 'Currency', Value: 'USD' }],
+      Statistic: 'Maximum',
+      Threshold: threshold,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+      AlarmActions: [topicRef],
+    });
+  }
+  assert.deepEqual(guardrails.alarmNames, [
+    `${ESTIMATED_CHARGES_ALARM_PREFIX}-80pct`,
+    `${ESTIMATED_CHARGES_ALARM_PREFIX}-100pct`,
+  ]);
+});
+
+test('outside us-east-1 there is no billing metric, so no estimated-charges alarm', () => {
+  const { template, guardrails } = synth({}, 'sa-east-1');
+
+  template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  assert.deepEqual(guardrails.alarmNames, []);
+});
+
 test('the limits can be overridden', () => {
-  const { template } = synth({ monthlyBudgetUsd: 50, anomalyThresholdUsd: 10 });
+  const { template, guardrails } = synth({ monthlyBudgetUsd: 50, anomalyThresholdUsd: 10 });
 
   template.hasResourceProperties('AWS::Budgets::Budget', {
     Budget: Match.objectLike({ BudgetLimit: { Amount: 50, Unit: 'USD' } }),
@@ -114,6 +147,8 @@ test('the limits can be overridden', () => {
   template.hasResourceProperties('AWS::CE::AnomalySubscription', {
     ThresholdExpression: Match.stringLikeRegexp('"Values":\\["10"\\]'),
   });
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', { Threshold: 50 });
+  assert.equal(guardrails.anomalyThresholdUsd, 10);
 });
 
 test('a limit that is not a positive number fails the synth', () => {

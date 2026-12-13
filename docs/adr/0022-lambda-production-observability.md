@@ -151,8 +151,8 @@ OpenNext stopped revalidating them — produced no error anywhere and was found 
   `aws.cloudwatch` / `CloudWatch Alarm State Change` rules in one configuration collide.
   The phone joins once push is enabled in the app (signed in through IAM Identity Center), either
   by picking that configuration in the app or by deploying with
-  `-c alertsMobileDeviceArn=<arn:aws:consoleapp::…:device/…>`, the way `alertsEmail` subscribes
-  the e-mail.
+  `-c alertsMobileDeviceArn=<arn:aws:consoleapp::…:device/…>`. ADR-0055 §5 later made this
+  configuration the push of every DuckStore alert and dropped the e-mail.
 - The Region's **notification hub is account setup, outside every stack**: one per Region and
   account-wide, and AWS refuses to deregister the last active hub, so a stack owning it could
   never delete it or roll it back (the first deploy rolled back and left it registered). Register

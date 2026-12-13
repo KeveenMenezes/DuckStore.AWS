@@ -37,6 +37,10 @@ import { importAlertsTopic } from './context-dlq';
 // followed by a fully retried void = 3 + 5 + 5 + 5 + 5 = 23 s — both under the 25 s execution
 // timeout, itself under AppSync's 30 s, so every failure lands in a Catch.
 
+/** The saga's fault alarms (ADR-0050 §8); MonitoringStack pushes them to the phone. */
+export const CHECKOUT_SAGA_FAILED_ALARM_NAME = 'checkout-saga-failed';
+export const CHECKOUT_SAGA_TIMED_OUT_ALARM_NAME = 'checkout-saga-timed-out';
+
 const LAMBDA_TIMEOUT_SECONDS = 2;
 const DYNAMODB_TIMEOUT_SECONDS = 1;
 const EXECUTION_TIMEOUT_SECONDS = 25;
@@ -445,13 +449,13 @@ export class CheckoutSaga extends Construct {
 
     alarmOn(
       'FailedAlarm',
-      'checkout-saga-failed',
+      CHECKOUT_SAGA_FAILED_ALARM_NAME,
       this.stateMachine.metricFailed({ period: cdk.Duration.minutes(5), statistic: 'Sum' }),
       'checkout-saga ended in InternalError or CompensationFailed (ADR-0050 §8)',
     );
     alarmOn(
       'TimedOutAlarm',
-      'checkout-saga-timed-out',
+      CHECKOUT_SAGA_TIMED_OUT_ALARM_NAME,
       this.stateMachine.metricTimedOut({ period: cdk.Duration.minutes(5), statistic: 'Sum' }),
       'checkout-saga hit its execution timeout (ADR-0050 §1)',
     );

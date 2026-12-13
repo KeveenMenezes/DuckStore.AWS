@@ -8,6 +8,9 @@ import { Construct } from 'constructs';
 /** Created by MonitoringStack; every other stack imports it by this fixed name. */
 export const ALERTS_TOPIC_NAME = 'duckstore-alerts';
 
+/** Every DLQ alarm is named `<context>-dlq-not-empty`; MonitoringStack's push rule matches on this suffix. */
+export const DLQ_ALARM_SUFFIX = '-dlq-not-empty';
+
 // Same no-CloudFormation-coupling convention as the duckstore-event-bus import:
 // the topic ARN is deterministic (account/region + fixed name), so consumers
 // don't take a CloudFormation dependency on MonitoringStack — it just has to
@@ -43,7 +46,7 @@ export class ContextDlq extends Construct {
     });
 
     const alarm = new cloudwatch.Alarm(this, 'NotEmptyAlarm', {
-      alarmName: `${props.contextName}-dlq-not-empty`,
+      alarmName: `${props.contextName}${DLQ_ALARM_SUFFIX}`,
       metric: this.queue.metricApproximateNumberOfMessagesVisible(),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
