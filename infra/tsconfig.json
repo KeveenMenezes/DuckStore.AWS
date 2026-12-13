@@ -11,6 +11,6 @@
     "declaration": true,
     "outDir": "./dist"
   },
-  "include": ["bin/**/*.ts", "stacks/**/*.ts", "constructs/**/*.ts"],
+  "include": ["bin/**/*.ts", "stacks/**/*.ts", "constructs/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules", "dist", "cdk.out"]
 }

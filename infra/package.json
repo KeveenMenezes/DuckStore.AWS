@@ -6,6 +6,7 @@
     "build": "tsc",
     "watch": "tsc -w",
     "cdk": "cdk",
+    "test:infra": "node --require ts-node/register/transpile-only --test \"test/**/*.test.ts\"",
     "test:canaries": "tsc -p canaries && node --test \"canaries/**/*.test.ts\""
   },
   "dependencies": {

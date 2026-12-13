@@ -10,7 +10,7 @@ decision without opening every file.
 | [0000](./0000-official-architecture-decisios-records-standard.md) | Official Architecture Decision Records (ADR) Standard | Accepted |
 | [0001](./0001-elasticsearch-integration-guideline.md) | Elasticsearch Integration Guideline | Obsolete — pre-serverless; see [0022](./0022-lambda-production-observability.md) |
 | [0002](./0002-elasticsearch-index-lifecycle-management.md) | Elasticsearch Index Lifecycle Management (ILM) | Obsolete — pre-serverless; see [0022](./0022-lambda-production-observability.md) |
-| [0003](./0003-adoption-of-zero-trust-security-model.md) | Adoption of Zero Trust Security Model | Accepted |
+| [0003](./0003-adoption-of-zero-trust-security-model.md) | Adoption of Zero Trust Security Model | Accepted (checked by [0054](./0054-iam-access-analyzer-external-access-account-zone-of-trust.md): external access analyzer) |
 | [0004](./0004-aws-first-eventbridge-over-masstransit-rabbitmq.md) | AWS-First Messaging — Replace MassTransit/RabbitMQ with Amazon EventBridge | Accepted |
 | [0005](./0005-remove-domain-events-cdc-via-dynamodb-streams.md) | Remove In-Process Domain Events — Integration Events via DynamoDB Streams (CDC) | Accepted |
 | [0006](./0006-react-nextjs-spa-over-angular.md) | Adopt React/Next.js as the Primary SPA, Replacing Angular | Accepted |
@@ -61,6 +61,7 @@ decision without opening every file.
 | 0051 | *Reserved* — order orchestration | — |
 | [0052](./0052-inventory-bounded-context-warehouses.md) | Inventory Bounded Context — Stock per Warehouse, Owned by the StockKeeper | Accepted (amended §7: stock and the movements ledger; §8: the storefront total) |
 | [0053](./0053-migrate-to-dotnet-11.md) | Migrate Every .NET Project to .NET 11 Now, Not at .NET 12 LTS | Accepted |
+| [0054](./0054-iam-access-analyzer-external-access-account-zone-of-trust.md) | IAM Access Analyzer for External Access — the Account as the Zone of Trust | Accepted |
 
 ## Superseded chains
 
