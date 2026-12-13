@@ -99,3 +99,7 @@ jobs:
       # them and run their tests.
       - name: Test canaries
         run: npm run test:canaries
+
+      # Template tests of the stacks that have them (aws-cdk-lib/assertions on node:test).
+      - name: Test infra
+        run: npm run test:infra

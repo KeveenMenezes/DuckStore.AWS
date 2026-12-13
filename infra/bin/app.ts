@@ -15,6 +15,7 @@ import { ManagementStack } from '../stacks/management-stack';
 import { ProductImagesStack } from '../stacks/product-images-stack';
 import { MonitoringStack } from '../stacks/monitoring-stack';
 import { FoundationStack } from '../stacks/foundation-stack';
+import { SecurityStack } from '../stacks/security-stack';
 
 const app = new cdk.App();
 
@@ -73,6 +74,14 @@ new FoundationStack(app, 'DuckStoreFoundationStack', {
   env,
   description:
     'DuckStore shared foundation — duckstore-event-bus, the single EventBridge bus every service publishes to and consumes from',
+});
+
+// Account security posture (ADR-0054): the IAM Access Analyzer external access analyzer and its
+// archive rules. Independent of every other stack; no deploy workflow, deploy it by hand.
+new SecurityStack(app, 'DuckStoreSecurityStack', {
+  env,
+  description:
+    'DuckStore account security — IAM Access Analyzer external access analyzer (zone of trust: the account) and its archive rules (ADR-0054)',
 });
 
 new CatalogStack(app, 'DuckStoreCatalogStack', {
