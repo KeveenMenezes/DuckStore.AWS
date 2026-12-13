@@ -443,6 +443,12 @@ implicit trust**, in the network or in the client.
   ([ADR-0015](./docs/adr/0015-sqs-dlq-for-cdc-publishers-and-eventbridge-consumers.md)), all wired
   to one shared `duckstore-alerts` SNS topic owned by `MonitoringStack`. A poisoned event pages
   someone instead of disappearing.
+- **The storefront is checked from the outside.** A CloudWatch Synthetics canary in
+  `MonitoringStack` opens the home and a product page four times each weekday and fails when the cached page's
+  price or stock disagrees with the live catalog — the stale-ISR failure mode that otherwise raises
+  no error anywhere ([ADR-0022 §5](./docs/adr/0022-lambda-production-observability.md)). It alarms
+  into the same `duckstore-alerts` topic, and as a push on the AWS Console Mobile Application, and
+  again when it has not run for 4 days.
 - **Async doesn't mean unaccountable.** Because integration events come from committed writes
   (CDC), the event stream *is* an audit log of what actually happened — reconstructing "why did
   this order get cancelled?" is reading events, not guessing.

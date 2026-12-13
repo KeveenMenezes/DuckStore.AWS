@@ -29,7 +29,7 @@ decision without opening every file.
 | [0019](./0019-module-oriented-service-structure-and-rule-based-stream-publishers.md) | Module-Oriented Service Structure and Rule-Based Stream Publishers | Accepted (amended by [0052](./0052-inventory-bounded-context-warehouses.md) §8: fan-out rules) |
 | [0020](./0020-migrate-spa-deploy-to-sst.md) | Migrate the SPA Deploy Layer from Hand-Rolled CDK to SST | Accepted (supersedes 0014) |
 | [0021](./0021-fail-fast-eventbridge-publishing-on-aws.md) | Fail-Fast EventBridge Publishing on AWS — Best-Effort Only Locally | Accepted |
-| [0022](./0022-lambda-production-observability.md) | Production Observability for Lambda Functions | Accepted |
+| [0022](./0022-lambda-production-observability.md) | Production Observability for Lambda Functions | Accepted (amended Dec 2026, §5: storefront Synthetics canary) |
 | [0023](./0023-decommission-yarp-gateway-and-angular-spa.md) | Decommission the YARP Gateway and Complete the Angular SPA Removal | Accepted |
 | [0024](./0024-testing-strategy-minimum-coverage.md) | Testing Strategy and Minimum Coverage Standard | Accepted |
 | [0025](./0025-payment-bounded-context-simulated-gateway-cdc.md) | Payment Bounded Context — Simulated Gateway via Async EventBridge/CDC | Accepted (amended by [0048](./0048-points-transactions-ledger-and-in-cart-redemption.md); amendment proposed by [0050](./0050-checkout-step-functions-express-saga.md)) |

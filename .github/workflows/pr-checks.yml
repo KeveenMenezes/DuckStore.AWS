@@ -94,3 +94,8 @@ jobs:
 
       - name: Typecheck
         run: npm run build
+
+      # The Synthetics canaries have their own tsconfig (bundled by esbuild at synth): type-check
+      # them and run their tests.
+      - name: Test canaries
+        run: npm run test:canaries

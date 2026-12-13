@@ -61,8 +61,10 @@ cdk.Tags.of(app).add('Environment', environmentName);
 new MonitoringStack(app, 'DuckStoreMonitoringStack', {
   env,
   alertsEmail: app.node.tryGetContext('alertsEmail') ?? process.env.ALERTS_EMAIL,
+  storefrontUrl: spaDomainUrl,
+  alertsMobileDeviceArn: app.node.tryGetContext('alertsMobileDeviceArn') ?? process.env.ALERTS_MOBILE_DEVICE_ARN,
   description:
-    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm',
+    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, and the duckstore-storefront Synthetics canary',
 });
 
 // Deploy first (alongside Monitoring): every service stack below imports the
