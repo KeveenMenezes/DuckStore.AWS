@@ -9,6 +9,9 @@ tags:
 ## Status
 **Accepted** — July 2026
 
+**Amended** — December 2026: §5 adds a synthetic check of the deployed storefront — the
+`duckstore-storefront` CloudWatch Synthetics canary in `MonitoringStack` ([#228](https://github.com/KeveenMenezes/DuckStore.AWS/issues/228)).
+
 ---
 
 ## Context
@@ -97,6 +100,59 @@ compliant without it.
 deleted: the project is created with the scope above. Central package versions go to
 `Directory.Packages.props` as usual.
 
+### 5. Synthetic check of the storefront (amendment, December 2026)
+
+Logs and traces explain a failure once someone looks; nothing looked at the deployed storefront
+on its own. The ISR regression of #218 — product pages stuck on an old price and stock after
+OpenNext stopped revalidating them — produced no error anywhere and was found by hand.
+
+- A **CloudWatch Synthetics canary**, `duckstore-storefront`, lives in `MonitoringStack`
+  (`infra/stacks/monitoring-stack.ts`, code in `infra/canaries/storefront/`), on the
+  `syn-nodejs-playwright` runtime — Playwright, like the E2E suites, so the repo drives browsers
+  with one tool. It runs **four times each weekday**, at 08:00, 12:00, 16:00 and 20:00 in
+  Brasília (`cron(0 11-23/4 ? * MON-FRI *)`, UTC), against the storefront URL `bin/app.ts`
+  derives (`https://duckstore.<hostedZoneDomainName>`). That is when someone is around to act on
+  a failure, and it keeps the runs inside the free tier.
+- The canary is **TypeScript**, typed by AWS's `@aws/synthetics-playwright` package (its version
+  matches the runtime's and moves with it). `infra/constructs/canary-code.ts` bundles it with the
+  esbuild infra already has into one `index.mjs`, locally and in milliseconds, leaving out what
+  the runtime provides; no build step outside `cdk synth`.
+- Each run has three steps: the **home** answers 200 and links to products (the first one is the
+  product checked, so no id is pinned); the **product page** answers 200; and the page is
+  **fresh** — its schema.org JSON-LD (`offers.price`, `offers.availability`) and its visible name,
+  price and stock line (the span by the Package icon, so a description mentioning "2 in stock"
+  can't stand in for it) agree with `product(id)` read live through the BFF
+  (`POST /api/graphql`, anonymous, the browser's own path). A disagreement gets one reload after
+  30 s, since a revalidation takes seconds to land, before the run fails and names what differs.
+  Routing every request (`page.route`) turns the browser cache off, so every navigation reaches
+  the CDN (a cached reload would answer 304 and hide the difference).
+  The comparison rules are a pure module (`checks.ts`); they mirror the SPA's `payNowPrice`,
+  `formatUSD` and stock text, and change with them. `npm run test:canaries` (in CI's `infra` job)
+  type-checks the canary and runs its `node --test` tests on Node's type stripping, the flow with
+  a fake browser.
+- One failed run raises the `duckstore-storefront-failed` alarm (`SuccessPercent` < 100 over
+  4 hours; a period without a run — nights, weekends — is not a failure) into `duckstore-alerts`,
+  like every other alarm here.
+- That alarm can't see a canary that stopped running, so `duckstore-storefront-not-running` fires
+  when no run was published for 4 days (`SampleCount` < 1 over four 1-day periods, missing data
+  counts as breaching): the longest normal gap is a weekend, two days. It notifies on OK as well:
+  created with no history, it fires on the stack's first deploy and stays in ALARM until the first
+  scheduled run, and the OK says it cleared.
+- The same transitions reach the phone as **push notifications on the AWS Console Mobile
+  Application**, through AWS User Notifications (free): the stack registers the Region's
+  notification hub and a `duckstore-storefront-alarms` configuration with one event rule per alarm.
+  The phone joins once push is enabled in the app (signed in through IAM Identity Center), either
+  by picking that configuration in the app or by deploying with
+  `-c alertsMobileDeviceArn=<arn:aws:consoleapp::…:device/…>`, the way `alertsEmail` subscribes
+  the e-mail. The hub is one per Region and account-wide, and this stack owns it: deploy the stack
+  before enabling push or creating any notification in the console or the app (a hub registered
+  there first makes the deploy roll back), and keep other notification configurations in the
+  stack too, since deleting the stack deregisters the hub.
+- Artifacts (screenshots, HAR, logs) go to the canary's own bucket and **expire after 7 days**;
+  run records are kept 7 days on success and 14 on failure.
+- Cost: 100 runs a month are free, then US$ 0.0012 per run; four weekday runs make at most 92 a
+  month, so the canary costs about US$ 0.20/month, the two alarms.
+
 ---
 
 ## Applies To
@@ -108,6 +164,7 @@ deleted: the project is created with the scope above. Central package versions g
 - `src/Services/Review/Review.Function/Startup.cs`
 - `src/Services/User/User.Function/Startup.cs`
 - `infra/constructs/*-lambdas.ts` — enable `Tracing.ACTIVE`
+- `infra/stacks/monitoring-stack.ts`, `infra/canaries/storefront/`, `infra/constructs/canary-code.ts` — the storefront canary (§5)
 
 ---
 

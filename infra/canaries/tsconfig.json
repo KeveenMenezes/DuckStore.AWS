@@ -1,0 +1,17 @@
+{
+  // The canaries are bundled by esbuild (constructs/canary-code.ts) and their tests run on Node's
+  // type stripping, so tsc only type-checks: `npm run test:canaries`.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"]
+}

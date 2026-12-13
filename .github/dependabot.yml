@@ -115,6 +115,10 @@ updates:
           - "*"
         update-types:
           - "major"
+    ignore:
+      # The canaries' type definitions must match their Synthetics runtime: bump it together with
+      # CANARY_RUNTIME (infra/constructs/canary-code.ts), never on its own.
+      - dependency-name: "@aws/synthetics-playwright"
 
   # ─── npm packages: ProductImages service ─────────────────────────────────────────
   - package-ecosystem: "npm"

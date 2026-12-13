@@ -5,13 +5,15 @@
   "scripts": {
     "build": "tsc",
     "watch": "tsc -w",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "test:canaries": "tsc -p canaries && node --test \"canaries/**/*.test.ts\""
   },
   "dependencies": {
     "aws-cdk-lib": "2.273.0",
     "constructs": "^10.0.0"
   },
   "devDependencies": {
+    "@aws/synthetics-playwright": "6.0.0",
     "@types/node": "^22.0.0",
     "aws-cdk": "2.1145.0",
     "esbuild": "^0.28.2",
