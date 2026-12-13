@@ -4,7 +4,8 @@ Commands that must be run **once per environment** (AWS account/region + the mat
 GitHub Environment) before the CI/CD workflows can deploy DuckStore there. They are not
 part of any stack or workflow on purpose: they touch account-level plumbing and
 out-of-band secrets that the app's own IaC cannot manage. Run them in order when
-onboarding a new environment (e.g. prod); none of them needs to be run again afterwards.
+onboarding a new environment (e.g. prod); none of them needs to be run again afterwards,
+except the ECR lifecycle step of §1, which follows every `cdk bootstrap`.
 
 All examples assume `us-east-1` and the `development` GitHub Environment; adjust
 accordingly.
@@ -16,6 +17,28 @@ Provisions the CDK asset bucket and the `cdk-hnb659fds-*` roles every `cdk deplo
 ```bash
 npx cdk bootstrap aws://<ACCOUNT_ID>/us-east-1
 ```
+
+Then replace the lifecycle rule of the bootstrap's container-assets repository
+(`cdk-hnb659fds-container-assets-<ACCOUNT_ID>-us-east-1`):
+
+```bash
+scripts/aws/ecr-assets-cleanup.sh lifecycle        # preview: how many images would expire
+scripts/aws/ecr-assets-cleanup.sh lifecycle --yes  # apply scripts/aws/ecr-assets-lifecycle.json
+```
+
+The bootstrap's own rule expires only untagged images. CDK tags every image with its content hash, so
+that rule never fires and the repository only grows. Since ADR-0042 no construct publishes a container
+asset, so the replacement expires untagged images after a day and keeps only the 10 most recent.
+**Run it again after every `cdk bootstrap`:** the repository belongs to the `CDKToolkit` stack, and a
+bootstrap upgrade that changes it puts the old rule back.
+
+`lifecycle --yes` first runs the same check as `report` below (so it needs the same full synth,
+see the script's header) and refuses while any image is in
+use or any container asset exists, since keeping only 10 images would then expire ones in use.
+
+`scripts/aws/ecr-assets-cleanup.sh report` lists the repository's images and checks each one against
+the Lambdas packaged as an image, every live stack template and a local `cdk synth`. `delete --yes`
+removes the images nothing references, and refuses if anything still references one.
 
 ## 2. GitHub OIDC provider and deploy roles
 

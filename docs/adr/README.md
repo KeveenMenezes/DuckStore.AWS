@@ -49,7 +49,7 @@ decision without opening every file.
 | [0039](./0039-order-analytics-pipeline-eventbridge-firehose-s3.md) | Order Analytics Pipeline via EventBridge, Firehose, and S3 | Proposed — not yet implemented |
 | [0040](./0040-catalogview-consumers-consolidated-by-producer-strategy-dispatch.md) | CatalogView Consumers Consolidated by Producer via Strategy Dispatch | Accepted |
 | [0041](./0041-bff-opaque-server-side-session-centralized-cognito-refresh.md) | BFF-Owned Opaque Server-Side Sessions — Centralized Cognito Token Refresh | Accepted |
-| [0042](./0042-lambda-native-aot-zip-provided-al2023.md) | .NET Lambdas Ship as Native AOT ZIPs on `provided.al2023` | Accepted |
+| [0042](./0042-lambda-native-aot-zip-provided-al2023.md) | .NET Lambdas Ship as Native AOT ZIPs on `provided.al2023` | Accepted (§5 amended by [0053](./0053-migrate-to-dotnet-11.md): `sdk:11.0`) |
 | [0043](./0043-cart-discount-allocation-policy.md) | Cart Discount Allocation — Per-Product Campaigns Against a Single-Transaction Cart | Accepted (extension proposed by [0050](./0050-checkout-step-functions-express-saga.md)) |
 | [0044](./0044-campaign-cdc-product-discounts-stream-and-ttl.md) | Campaign Changes Reach CatalogView via a `product-discounts` Stream and TTL | Accepted |
 | [0045](./0045-challenges-bounded-context-server-side-grading.md) | Challenges Bounded Context — Server-Side Grading and Answer-Key Isolation | Accepted (amended by [0048](./0048-points-transactions-ledger-and-in-cart-redemption.md)) |
@@ -60,6 +60,7 @@ decision without opening every file.
 | [0050](./0050-checkout-step-functions-express-saga.md) | Checkout as a Step Functions Express Saga | Proposed |
 | 0051 | *Reserved* — order orchestration | — |
 | [0052](./0052-inventory-bounded-context-warehouses.md) | Inventory Bounded Context — Stock per Warehouse, Owned by the StockKeeper | Accepted (amended §7: stock and the movements ledger; §8: the storefront total) |
+| [0053](./0053-migrate-to-dotnet-11.md) | Migrate Every .NET Project to .NET 11 Now, Not at .NET 12 LTS | Accepted |
 
 ## Superseded chains
 

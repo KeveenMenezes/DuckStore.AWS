@@ -4,25 +4,25 @@
       "commandName": "Executable",
       "executablePath": "dotnet",
       "commandLineArgs": "exec --depsfile ./bootstrap.deps.json --runtimeconfig ./bootstrap.runtimeconfig.json $(HOME)/.dotnet/tools/.store/amazon.lambda.testtool/0.15.0/amazon.lambda.testtool/0.15.0/content/Amazon.Lambda.RuntimeSupport/net10.0/Amazon.Lambda.RuntimeSupport.TestTool.dll bootstrap::Ordering.Function.Functions_BasketCheckoutConsumer_Generated::BasketCheckoutConsumer",
-      "workingDirectory": "bin/Debug/net10.0/"
+      "workingDirectory": "bin/Debug/net11.0/"
     },
     "Aspire_ordering-stream-publisher": {
       "commandName": "Executable",
       "executablePath": "dotnet",
       "commandLineArgs": "exec --depsfile ./bootstrap.deps.json --runtimeconfig ./bootstrap.runtimeconfig.json $(HOME)/.dotnet/tools/.store/amazon.lambda.testtool/0.15.0/amazon.lambda.testtool/0.15.0/content/Amazon.Lambda.RuntimeSupport/net10.0/Amazon.Lambda.RuntimeSupport.TestTool.dll bootstrap::Ordering.Function.Functions_OrderStreamPublisher_Generated::OrderStreamPublisher",
-      "workingDirectory": "bin/Debug/net10.0/"
+      "workingDirectory": "bin/Debug/net11.0/"
     },
     "Aspire_ordering-payment-authorized-consumer": {
       "commandName": "Executable",
       "executablePath": "dotnet",
       "commandLineArgs": "exec --depsfile ./bootstrap.deps.json --runtimeconfig ./bootstrap.runtimeconfig.json $(HOME)/.dotnet/tools/.store/amazon.lambda.testtool/0.15.0/amazon.lambda.testtool/0.15.0/content/Amazon.Lambda.RuntimeSupport/net10.0/Amazon.Lambda.RuntimeSupport.TestTool.dll bootstrap::Ordering.Function.Functions_OrderPaymentAuthorizedConsumer_Generated::OrderPaymentAuthorizedConsumer",
-      "workingDirectory": "bin/Debug/net10.0/"
+      "workingDirectory": "bin/Debug/net11.0/"
     },
     "Aspire_ordering-payment-declined-consumer": {
       "commandName": "Executable",
       "executablePath": "dotnet",
       "commandLineArgs": "exec --depsfile ./bootstrap.deps.json --runtimeconfig ./bootstrap.runtimeconfig.json $(HOME)/.dotnet/tools/.store/amazon.lambda.testtool/0.15.0/amazon.lambda.testtool/0.15.0/content/Amazon.Lambda.RuntimeSupport/net10.0/Amazon.Lambda.RuntimeSupport.TestTool.dll bootstrap::Ordering.Function.Functions_OrderPaymentDeclinedConsumer_Generated::OrderPaymentDeclinedConsumer",
-      "workingDirectory": "bin/Debug/net10.0/"
+      "workingDirectory": "bin/Debug/net11.0/"
     }
   }
 }

@@ -15,7 +15,7 @@ permissions:
 env:
   AWS_REGION: us-east-1
   NODE_VERSION: '24'
-  DOTNET_VERSION: '10.0.x'
+  DOTNET_VERSION: '11.0.x'
   MANAGEMENT_URL: https://management-duckstore.dev.keveenmenezes.com
 
 jobs:

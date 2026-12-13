@@ -65,8 +65,8 @@ public class StorefrontStockPublishersTests
         await WarehouseDispatcher().DispatchAsync([Warehouse("MODIFY", wasActive: true, isActive: false)]);
 
         Assert.Equal(["p-1", "p-22", "p-333"], _published!.Select(i => ((ProductStockChangedEvent)i.Payload).ProductId));
-        Assert.All(_published, i => Assert.Equal(nameof(ProductStockChangedEvent), i.DetailType));
-        Assert.Equal([30L, 40L, 50L], _published.Select(i => ((ProductStockChangedEvent)i.Payload).Version));
+        Assert.All(_published!, i => Assert.Equal(nameof(ProductStockChangedEvent), i.DetailType));
+        Assert.Equal([30L, 40L, 50L], _published!.Select(i => ((ProductStockChangedEvent)i.Payload).Version));
         _publisher.Verify(p => p.PublishManyAsync(It.IsAny<IReadOnlyList<PublishInstruction>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

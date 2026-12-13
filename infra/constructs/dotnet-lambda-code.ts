@@ -9,7 +9,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 export const DOTNET_ARCH = lambda.Architecture.ARM_64;
 
 /**
- * net10.0 has no managed Lambda runtime, so the ZIP carries its own runtime (self-contained)
+ * net11.0 has no managed Lambda runtime, so the ZIP carries its own runtime (self-contained)
  * and runs on the custom runtime, which executes a file literally named `bootstrap` (ADR-0042).
  */
 export const DOTNET_RUNTIME = lambda.Runtime.PROVIDED_AL2023;
@@ -43,7 +43,7 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
  * arm64 images; on an x64 runner it failed outright with `exec format error`.
  * `fromRegistry` touches Docker only from inside the gated bundling path.
  */
-const SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:10.0';
+const SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:11.0';
 
 /** The SDK image has no native linker; the ILCompiler needs clang and zlib to link. */
 const AOT_TOOLCHAIN =

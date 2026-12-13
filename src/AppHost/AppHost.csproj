@@ -1,12 +1,18 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.4.6">
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsAspireHost>true</IsAspireHost>
     <UserSecretsId>eb61cbad-73f7-4e52-aa17-af654518ba3c</UserSecretsId>
+    <!--
+      Aspire 13.6 warns when the AppHost runs without the Aspire CLI bundle, which is its default
+      (AspireUseCliBundle=false). This AppHost keeps the DCP/dashboard packages it has always used,
+      so local runs need no Aspire CLI install; the warning is acknowledged rather than acted on.
+    -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

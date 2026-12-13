@@ -20,6 +20,12 @@ scoped it to two packages. All five were removed and AOT now applies to all eigh
 describe phase 1 and still hold, except that ReadyToRun is superseded by Native AOT as the
 compilation mode and `PublishTrimmed=false` (§4) no longer applies — see §8 for what replaced it.
 
+**Amended — December 2026 ([ADR-0053](./0053-migrate-to-dotnet-11.md)).** The projects target `net11.0`.
+Lambda offers managed .NET runtimes only for LTS releases — `dotnet8` and, since January 2026, `dotnet10` — so
+`net11.0` has none. The Context's "the newest is `dotnet8`" no longer holds, but it never mattered after this ADR:
+every package carries its own runtime. The bundling container in §5 is `mcr.microsoft.com/dotnet/sdk:11.0`.
+The packaging decision is unchanged.
+
 ---
 
 ## Context
@@ -175,7 +181,7 @@ cleanly and fails at invocation. This is the same constraint that gates Native A
 `infra/constructs/dotnet-lambda-code.ts` exports `dotnetLambdaCode(serviceDir, projectPath)` plus
 `DOTNET_ARCH` and `DOTNET_RUNTIME`. It replaces the nine duplicated `DockerImageAsset` blocks.
 
-Bundling prefers the host SDK and falls back to the `mcr.microsoft.com/dotnet/sdk:10.0` container,
+Bundling prefers the host SDK and falls back to the `mcr.microsoft.com/dotnet/sdk:11.0` container (`sdk:10.0` before [ADR-0053](./0053-migrate-to-dotnet-11.md)),
 so `cdk deploy` behaves the same on a laptop and on a CI runner. CI workflows for stacks containing
 .NET Lambdas MUST include an `actions/setup-dotnet` step, or every deploy pays for the container
 fallback.
