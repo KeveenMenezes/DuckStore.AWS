@@ -138,16 +138,24 @@ OpenNext stopped revalidating them — produced no error anywhere and was found 
   counts as breaching): the longest normal gap is a weekend, two days. It notifies on OK as well:
   created with no history, it fires on the stack's first deploy and stays in ALARM until the first
   scheduled run, and the OK says it cleared.
-- The same transitions reach the phone as **push notifications on the AWS Console Mobile
-  Application**, through AWS User Notifications (free): the stack registers the Region's
-  notification hub and a `duckstore-storefront-alarms` configuration with one event rule per alarm.
+- Both alarms also reach the phone as **push notifications on the AWS Console Mobile
+  Application**, through AWS User Notifications (free): a `duckstore-storefront-alarms`
+  configuration with **one** event rule for both alarms, on ALARM and on OK (so the phone also
+  hears when `-failed` clears, which the e-mail does not). One rule, not one per alarm: User
+  Notifications identifies a rule by configuration, source and event type, so two
+  `aws.cloudwatch` / `CloudWatch Alarm State Change` rules in one configuration collide.
   The phone joins once push is enabled in the app (signed in through IAM Identity Center), either
   by picking that configuration in the app or by deploying with
   `-c alertsMobileDeviceArn=<arn:aws:consoleapp::…:device/…>`, the way `alertsEmail` subscribes
-  the e-mail. The hub is one per Region and account-wide, and this stack owns it: deploy the stack
-  before enabling push or creating any notification in the console or the app (a hub registered
-  there first makes the deploy roll back), and keep other notification configurations in the
-  stack too, since deleting the stack deregisters the hub.
+  the e-mail.
+- The Region's **notification hub is account setup, outside every stack**: one per Region and
+  account-wide, and AWS refuses to deregister the last active hub, so a stack owning it could
+  never delete it or roll it back (the first deploy rolled back and left it registered). Register
+  it once per account and Region —
+  `aws notifications register-notification-hub --notification-hub-region us-east-1` — before the
+  first deploy of `MonitoringStack`; without it the configuration deploys but no push arrives.
+  The dev account's us-east-1 hub is registered. With the hub out of the stack, the order between
+  deploying the stack and enabling push in the app no longer matters.
 - Artifacts (screenshots, HAR, logs) go to the canary's own bucket and **expire after 7 days**;
   run records are kept 7 days on success and 14 on failure.
 - Cost: 100 runs a month are free, then US$ 0.0012 per run; four weekday runs make at most 92 a
