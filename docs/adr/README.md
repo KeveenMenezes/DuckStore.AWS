@@ -62,6 +62,7 @@ decision without opening every file.
 | [0052](./0052-inventory-bounded-context-warehouses.md) | Inventory Bounded Context — Stock per Warehouse, Owned by the StockKeeper | Accepted (amended §7: stock and the movements ledger; §8: the storefront total) |
 | [0053](./0053-migrate-to-dotnet-11.md) | Migrate Every .NET Project to .NET 11 Now, Not at .NET 12 LTS | Accepted |
 | [0054](./0054-iam-access-analyzer-external-access-account-zone-of-trust.md) | IAM Access Analyzer for External Access — the Account as the Zone of Trust | Accepted |
+| [0055](./0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md) | Cost Guardrails — an AWS Budget and Cost Anomaly Detection in the Workload Account, as Code | Accepted |
 
 ## Superseded chains
 

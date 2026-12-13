@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib';
 import * as applicationsignals from 'aws-cdk-lib/aws-applicationsignals';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as notifications from 'aws-cdk-lib/aws-notifications';
 import * as rum from 'aws-cdk-lib/aws-rum';
 import * as s3 from 'aws-cdk-lib/aws-s3';
@@ -11,6 +12,7 @@ import * as synthetics from 'aws-cdk-lib/aws-synthetics';
 import { Construct } from 'constructs';
 import { CANARY_RUNTIME, canaryCode } from '../constructs/canary-code';
 import { ALERTS_TOPIC_NAME } from '../constructs/context-dlq';
+import { CostGuardrails } from '../constructs/cost-guardrails';
 
 export interface MonitoringStackProps extends cdk.StackProps {
   /** E-mail subscribed to duckstore-alerts. Optional so synth/deploy of other stacks never blocks on it. */
@@ -28,6 +30,10 @@ export interface MonitoringStackProps extends cdk.StackProps {
    * enabled in the app, and without it the alarms still reach duckstore-alerts.
    */
   readonly alertsMobileDeviceArn?: string;
+  /** Monthly AWS Budget of the account, in USD (ADR-0055). Defaults to DEFAULT_MONTHLY_BUDGET_USD. */
+  readonly monthlyCostBudgetUsd?: number;
+  /** Smallest cost anomaly, in USD of total impact, that notifies (ADR-0055). Defaults to DEFAULT_ANOMALY_THRESHOLD_USD. */
+  readonly costAnomalyThresholdUsd?: number;
 }
 
 const STOREFRONT_CANARY_NAME = 'duckstore-storefront';
@@ -74,6 +80,9 @@ interface SloAlarmSpec {
  * that opens the home and a product page four times each weekday and fails when the page's
  * price or stock disagrees with the live catalog, alarmed into the same topic and, as a push,
  * to the AWS Console Mobile Application.
+ *
+ * And the account's cost guardrails (ADR-0055): a monthly AWS Budget and a Cost Anomaly Detection
+ * monitor, notifying the same topic.
  */
 export class MonitoringStack extends cdk.Stack {
   public readonly alertsTopic: sns.Topic;
@@ -85,6 +94,23 @@ export class MonitoringStack extends cdk.Stack {
       topicName: ALERTS_TOPIC_NAME,
     });
 
+    // The first statement added to the topic creates an AWS::SNS::TopicPolicy, and that policy
+    // replaces SNS's default one, which let any principal of the account publish. Every alarm that
+    // targets duckstore-alerts (DLQ alarms in each context stack, the checkout saga's, the canary's)
+    // publishes as CloudWatch, so CloudWatch gets its own statement; IAM principals of the account
+    // keep their access through their identity policies, which covers the SecurityStack's
+    // Access Analyzer rule (it publishes through an IAM role). CostGuardrails adds Budgets and
+    // Cost Anomaly Detection.
+    this.alertsTopic.addToResourcePolicy(
+      new iam.PolicyStatement({
+        sid: 'AllowCloudWatchAlarmsPublish',
+        principals: [new iam.ServicePrincipal('cloudwatch.amazonaws.com')],
+        actions: ['sns:Publish'],
+        resources: [this.alertsTopic.topicArn],
+        conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
+      }),
+    );
+
     if (props.alertsEmail) {
       // The subscription stays pending until the address confirms it (SNS e-mail opt-in).
       this.alertsTopic.addSubscription(new subscriptions.EmailSubscription(props.alertsEmail));
@@ -94,6 +120,12 @@ export class MonitoringStack extends cdk.Stack {
         'duckstore-alerts has no e-mail subscription — pass -c alertsEmail=<address> or set ALERTS_EMAIL to receive alarm notifications.',
       );
     }
+
+    new CostGuardrails(this, 'CostGuardrails', {
+      alertsTopic: this.alertsTopic,
+      monthlyBudgetUsd: props.monthlyCostBudgetUsd,
+      anomalyThresholdUsd: props.costAnomalyThresholdUsd,
+    });
 
     if (props.storefrontUrl) {
       const canary = this.addStorefrontCanary(props.storefrontUrl);

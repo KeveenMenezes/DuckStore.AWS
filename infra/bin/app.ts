@@ -29,6 +29,12 @@ const env = {
 // must still compute the exact same domain that app derives, so the deployed
 // SPA's redirect_uri matches a registered Cognito callback URL.
 const environmentName = app.node.tryGetContext('environmentName') ?? 'dev';
+
+/** A numeric context value: `-c key=5` arrives as the string '5'; absent stays undefined. */
+function numberContext(key: string): number | undefined {
+  const value = app.node.tryGetContext(key);
+  return value === undefined ? undefined : Number(value);
+}
 // The zone itself encodes the environment: dev.keveenmenezes.com is a delegated
 // subdomain zone, split off so the apex (keveenmenezes.com) can be handed to a future
 // production account. That's why the record labels below no longer repeat `dev-`.
@@ -64,8 +70,11 @@ new MonitoringStack(app, 'DuckStoreMonitoringStack', {
   alertsEmail: app.node.tryGetContext('alertsEmail') ?? process.env.ALERTS_EMAIL,
   storefrontUrl: spaDomainUrl,
   alertsMobileDeviceArn: app.node.tryGetContext('alertsMobileDeviceArn') ?? process.env.ALERTS_MOBILE_DEVICE_ARN,
+  // Cost guardrails (ADR-0055); the defaults live in infra/constructs/cost-guardrails.ts.
+  monthlyCostBudgetUsd: numberContext('costBudgetUsd'),
+  costAnomalyThresholdUsd: numberContext('costAnomalyThresholdUsd'),
   description:
-    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, the duckstore-storefront Synthetics canary and CloudWatch RUM app monitor, and the Application Signals SLOs with their burn-rate alarms',
+    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, the duckstore-storefront Synthetics canary and CloudWatch RUM app monitor, and the Application Signals SLOs with their burn-rate alarms, and the account cost guardrails (AWS Budget + Cost Anomaly Detection)',
 });
 
 // Deploy first (alongside Monitoring): every service stack below imports the
@@ -76,12 +85,12 @@ new FoundationStack(app, 'DuckStoreFoundationStack', {
     'DuckStore shared foundation — duckstore-event-bus, the single EventBridge bus every service publishes to and consumes from',
 });
 
-// Account security posture (ADR-0054): the IAM Access Analyzer external access analyzer and its
+// Account security posture (ADR-0055): the IAM Access Analyzer external access analyzer and its
 // archive rules. Independent of every other stack; no deploy workflow, deploy it by hand.
 new SecurityStack(app, 'DuckStoreSecurityStack', {
   env,
   description:
-    'DuckStore account security — IAM Access Analyzer external access analyzer (zone of trust: the account) and its archive rules (ADR-0054)',
+    'DuckStore account security — IAM Access Analyzer external access analyzer (zone of trust: the account) and its archive rules (ADR-0055)',
 });
 
 new CatalogStack(app, 'DuckStoreCatalogStack', {
