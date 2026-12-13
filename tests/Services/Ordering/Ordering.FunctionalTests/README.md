@@ -30,4 +30,4 @@ waits for.
 
 - **Startup times out**: Docker isn't running, or port 8000 is taken (for example by an Aspire session
   started with `dotnet run --project src/AppHost`).
-- **Missing .NET 10 runtime** (only a newer one installed): run with `DOTNET_ROLL_FORWARD=Major`.
+- **Missing .NET 11 runtime** (only a newer one installed): run with `DOTNET_ROLL_FORWARD=Major`.

@@ -132,7 +132,12 @@
                     IsMain = Model.Images.Count == 0,
                 });
                 uploadingCount--;
+                // Not redundant, whatever BL0012 says: an event handler re-renders only at its first
+                // await and when it completes, so without this the "Uploading N image(s)" counter
+                // would never move while the loop runs.
+#pragma warning disable BL0012
                 StateHasChanged();
+#pragma warning restore BL0012
             }
         }
         catch (Exception ex)

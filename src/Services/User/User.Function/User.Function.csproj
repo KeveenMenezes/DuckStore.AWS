@@ -3,7 +3,7 @@
     <!-- Library, not Exe: UserStack deploys no Lambda — myProfile/updateProfile are
          AppSync direct DynamoDB resolvers (ADR-0009). -->
     <OutputType>Library</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>

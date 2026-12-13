@@ -82,7 +82,7 @@ export class ManagementStack extends cdk.Stack {
     new s3deploy.BucketDeployment(this, 'DeployManagementSite', {
       sources: [
         s3deploy.Source.asset(
-          '../src/WebApps/Managment.Web.Blazor/bin/Release/net10.0/publish/wwwroot',
+          '../src/WebApps/Managment.Web.Blazor/bin/Release/net11.0/publish/wwwroot',
         ),
       ],
       destinationBucket: siteBucket,

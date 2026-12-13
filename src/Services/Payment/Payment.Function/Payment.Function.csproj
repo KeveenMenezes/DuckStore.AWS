@@ -9,7 +9,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>bootstrap</AssemblyName>
     <RootNamespace>Payment.Function</RootNamespace>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
