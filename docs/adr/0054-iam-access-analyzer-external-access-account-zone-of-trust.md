@@ -67,7 +67,7 @@ resource type alone would archive every role. Each rule carries its reason in a 
 | Rule | Resource | Principal | Why it is intended |
 |---|---|---|---|
 | `identity-center-sso-roles` | roles under `role/aws-reserved/sso.amazonaws.com/` | the `AWSSSO_*` SAML provider | IAM Identity Center permission sets: how people sign in to the account. AWS owns these roles. |
-| `github-actions-oidc-deploy-roles` | `GitHubActionsDeployRole`, `GitHubActionsSpaDeployRole` | the `token.actions.githubusercontent.com` OIDC provider | The deploy workflows' roles. Their trust policy's `sub` condition limits them to this repository. |
+| `github-actions-oidc-deploy-roles` | `GitHubActionsDeployRole`, `GitHubActionsSpaDeployRole` | the `token.actions.githubusercontent.com` OIDC provider | The deploy workflows' roles. Their trust policy's `sub` condition limits them to this repository, but the analyzer does not see that condition (see Negative / Costs). |
 | `organization-account-access-role` | `OrganizationAccountAccessRole` | account 060795932274 | Created by AWS Organizations with the account: the management account's way in. Inside the organization, outside an `ACCOUNT` zone of trust. |
 
 A finding that is not intended is never archived: it stays ACTIVE until the resource is fixed, so the
@@ -93,7 +93,7 @@ The first scan (13 December 2026, 232 resources analyzed) reported six findings:
 | Resource | Access | Verdict | Action |
 |---|---|---|---|
 | `AWSReservedSSO_AdministratorAccess_*` | `sts:AssumeRoleWithSAML`, `sts:TagSession`, Identity Center SAML provider | Intended | Archived — `identity-center-sso-roles` |
-| `GitHubActionsDeployRole` | `sts:AssumeRoleWithWebIdentity`, GitHub OIDC, `sub` of this repository | Intended | Archived — `github-actions-oidc-deploy-roles` |
+| `GitHubActionsDeployRole` | `sts:AssumeRoleWithWebIdentity`, GitHub OIDC (the finding reports no condition) | Intended | Archived — `github-actions-oidc-deploy-roles` |
 | `GitHubActionsSpaDeployRole` | same | Intended | Archived — `github-actions-oidc-deploy-roles` |
 | `OrganizationAccountAccessRole` | `sts:AssumeRole`, management account | Intended | Archived — `organization-account-access-role` |
 | `duckstore-spa-dev-SpaServerUseast1Function-*` | `lambda:InvokeFunctionUrl`/`InvokeFunction`, principal `*`: SST's Function URL with `AuthType NONE` | **Exposure** — the Next.js server (BFF, sessions) is reachable without CloudFront | ACTIVE; fix tracked by [#245](https://github.com/KeveenMenezes/DuckStore.AWS/issues/245) (CloudFront OAC on the URL) |
@@ -118,6 +118,11 @@ the `duckstore-alerts` topic; the CDK bootstrap roles, which trust the account i
   access needs an archive rule (§3), and any new one will alert.
 - The analyzer covers `us-east-1` only. IAM is global and covered; a regional resource created elsewhere is
   not, until that Region gets an analyzer.
+- The analyzer does not evaluate the `sub` condition of an OIDC trust: the GitHub roles' findings come with
+  `condition: {}`, whatever `sub` says. Loosening or dropping `sub` on `GitHubActionsDeployRole` or
+  `GitHubActionsSpaDeployRole` leaves the same finding, archived by `github-actions-oidc-deploy-roles`, and
+  raises no alert. No archive filter can tell the difference, so the rule is not a guard on `sub`: a change to
+  those trust policies is reviewed as an access change on its own.
 - `duckstore-alerts` has no subscription unless `MonitoringStack` is deployed with an alerts e-mail
   (`-c alertsEmail`); without one, the alert is published and nobody reads it.
 

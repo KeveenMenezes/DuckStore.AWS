@@ -61,8 +61,9 @@ export class SecurityStack extends cdk.Stack {
           ],
         },
         {
-          // The deploy workflows' roles: GitHub's OIDC provider, and the trust policy's `sub`
-          // condition limits them to this repository's environments.
+          // The deploy workflows' roles: GitHub's OIDC provider. Their trust policy's `sub` condition limits
+          // them to this repository, but the analyzer does not see `sub` (the finding has no condition), so
+          // this rule also archives a looser `sub` on these two roles (ADR-0054, Negative / Costs).
           ruleName: 'github-actions-oidc-deploy-roles',
           filter: [
             { property: 'resource', eq: GITHUB_ACTIONS_ROLE_NAMES.map(roleArn) },
