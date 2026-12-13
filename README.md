@@ -261,8 +261,8 @@ Lambda resolvers are an explicit escalation for fields with real business logic;
 <sub>Source: [`docs/duckstore-process-flow.drawio`](./docs/duckstore-process-flow.drawio), page **Request flow**. Regenerate with [`./scripts/export-diagrams.sh`](./scripts/export-diagrams.sh).</sub>
 
 Every `.NET` service ships as a **Native AOT, self-contained ZIP** on the `provided.al2023` custom
-runtime (arm64) — no container images, no managed .NET Lambda runtime (`net10.0` predates one).
-See [ADR-0042](./docs/adr/0042-lambda-native-aot-zip-provided-al2023.md).
+runtime (arm64) — no container images, no managed .NET Lambda runtime (there is none for `net11.0`).
+See [ADR-0042](./docs/adr/0042-lambda-native-aot-zip-provided-al2023.md) and [ADR-0053](./docs/adr/0053-migrate-to-dotnet-11.md).
 
 CDC naming is the contract: `<service>-<resource>-stream-publisher` for CDC-out,
 `<service>-<resource>-consumer` / `-sync-consumer` for CDC-in. Every publisher and consumer has an
@@ -451,7 +451,7 @@ implicit trust**, in the network or in the client.
 
 ## 🛠️ Technologies Used
 
-- **.NET 10 / C#** — all backend services, Vertical Slice Architecture, CQRS via a source-generated
+- **.NET 11 / C#** — all backend services, Vertical Slice Architecture, CQRS via a source-generated
   mediator (no reflection-based scanning — required for Native AOT).
 - **AWS Lambda** — one function per use case, Native AOT ZIP on `provided.al2023`.
 - **Amazon DynamoDB** — persistence for every service, plus DynamoDB Streams as the CDC source.
@@ -588,7 +588,7 @@ CLAUDE.md (= AGENTS.md)       Agent context: architecture, conventions, commands
 
 ### Prerequisites
 
-- **.NET 10 SDK**
+- **.NET 11 SDK**
 - **Docker** — Aspire runs DynamoDB Local, the Lambda service emulator, and Elasticsearch/Kibana as
   containers
 - **Node.js + pnpm** — only needed to run the React SPA (`src/WebApps/Shopping.Web.SPA.React`)

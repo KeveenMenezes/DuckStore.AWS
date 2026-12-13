@@ -332,9 +332,9 @@ Update the SAME string in all three places whenever a method is added/renamed/mo
 
 Verify the generated names (handler strings are string literals — a typo fails only at runtime):
 ```bash
-rm -rf src/Services/<Service>/<Service>.Function/obj/Debug/net10.0/generated
+rm -rf src/Services/<Service>/<Service>.Function/obj/Debug/net11.0/generated
 dotnet build <Service>.Function.csproj --no-incremental -p:EmitCompilerGeneratedFiles=true
-ls src/Services/<Service>/<Service>.Function/obj/Debug/net10.0/generated/Amazon.Lambda.Annotations.SourceGenerator/*/*.g.cs
+ls src/Services/<Service>/<Service>.Function/obj/Debug/net11.0/generated/Amazon.Lambda.Annotations.SourceGenerator/*/*.g.cs
 ```
 
 ---
