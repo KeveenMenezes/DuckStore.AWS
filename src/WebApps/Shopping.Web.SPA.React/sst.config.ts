@@ -184,6 +184,20 @@ export default $config({
         paths: "all",
         wait: false,
       },
+      // The server and image-optimizer Function URLs only answer CloudFront (ADR-0056): SST makes
+      // both URLs AuthType AWS_IAM, puts a Lambda-type Origin Access Control on their origins and
+      // grants lambda:InvokeFunctionUrl/InvokeFunction to cloudfront.amazonaws.com scoped to this
+      // distribution's ARN — instead of the default `principal: "*"` that IAM Access Analyzer
+      // flagged (ADR-0054 §5). Without it anyone holding the *.lambda-url.* hostname could reach
+      // the BFF and the optimizer around the edge (no CSP/X-Robots-Tag, no cache, direct cost).
+      //
+      // "oac-with-edge-signing" rather than plain "oac": a Lambda URL behind OAC rejects a
+      // POST/PUT/PATCH unless `x-amz-content-sha256` carries the body's hash, and none of our
+      // callers compute it — the GraphQL client (POST /api/graphql, from the browser and from Server
+      // Components) and the revalidator below (POST /api/webhooks/revalidate). SST adds an origin-request Lambda@Edge that hashes the body;
+      // its 1 MB body limit doesn't bite, since image uploads are presigned POSTs straight to S3
+      // (ADR-0034), never through this distribution.
+      protection: "oac-with-edge-signing",
       // Grants the server function IAM access to the session table; the table name is passed
       // explicitly below since lib/auth/session-store.ts reads it from the environment.
       link: [sessions],

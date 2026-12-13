@@ -285,6 +285,16 @@ prefix- and account-wide respectively. It is a large reduction from `Administrat
 not an airtight boundary. The airtight version is a permissions boundary attached to
 every role SST creates, which SST does not do by default.
 
+The SPA's request-signing Lambda@Edge (ADR-0056) needs the `AWSServiceRoleForLambdaReplicator`
+service-linked role, which CloudFront creates the first time a Lambda@Edge is associated with a
+distribution — and this role can't create it (no `iam:CreateServiceLinkedRole`, on purpose). In a
+new account, run the first SPA deploy with an administrator (`npx sst deploy --stage <stage>`
+locally) or create it once by hand:
+
+```bash
+aws iam create-service-linked-role --aws-service-name replicator.lambda.amazonaws.com
+```
+
 ### Rolling this out
 
 Apply each policy to a **test role first** and run `workflow_dispatch` on each of the 13

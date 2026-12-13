@@ -8,6 +8,8 @@ tags:
 
 ## Status
 **Accepted** — July 2026. Supersedes [ADR-0014](./0014-deploy-spa-via-opennext-hand-rolled-cdk.md).
+Amended by [ADR-0056](./0056-spa-function-urls-behind-cloudfront-oac-with-edge-signing.md) (December 2026): the
+server and image-optimizer Function URLs are `AWS_IAM`, reachable only through the distribution's OAC.
 
 ---
 

@@ -96,8 +96,8 @@ The first scan (13 December 2026, 232 resources analyzed) reported six findings:
 | `GitHubActionsDeployRole` | `sts:AssumeRoleWithWebIdentity`, GitHub OIDC (the finding reports no condition) | Intended | Archived — `github-actions-oidc-deploy-roles` |
 | `GitHubActionsSpaDeployRole` | same | Intended | Archived — `github-actions-oidc-deploy-roles` |
 | `OrganizationAccountAccessRole` | `sts:AssumeRole`, management account | Intended | Archived — `organization-account-access-role` |
-| `duckstore-spa-dev-SpaServerUseast1Function-*` | `lambda:InvokeFunctionUrl`/`InvokeFunction`, principal `*`: SST's Function URL with `AuthType NONE` | **Exposure** — the Next.js server (BFF, sessions) is reachable without CloudFront | ACTIVE; fix tracked by [#245](https://github.com/KeveenMenezes/DuckStore.AWS/issues/245) (CloudFront OAC on the URL) |
-| `duckstore-spa-dev-SpaImageOptimizerFunction-*` | same | **Exposure** — the image optimizer is reachable without CloudFront | ACTIVE; fix tracked by [#245](https://github.com/KeveenMenezes/DuckStore.AWS/issues/245) |
+| `duckstore-spa-dev-SpaServerUseast1Function-*` | `lambda:InvokeFunctionUrl`/`InvokeFunction`, principal `*`: SST's Function URL with `AuthType NONE` | **Exposure** — the Next.js server (BFF, sessions) was reachable without CloudFront | RESOLVED by [ADR-0056](./0056-spa-function-urls-behind-cloudfront-oac-with-edge-signing.md) ([#245](https://github.com/KeveenMenezes/DuckStore.AWS/issues/245)): `AWS_IAM` URL behind CloudFront OAC |
+| `duckstore-spa-dev-SpaImageOptimizerFunction-*` | same | **Exposure** — the image optimizer was reachable without CloudFront | RESOLVED by [ADR-0056](./0056-spa-function-urls-behind-cloudfront-oac-with-edge-signing.md) ([#245](https://github.com/KeveenMenezes/DuckStore.AWS/issues/245)) |
 
 Not reported, as expected: the product-images, management-site and SPA-assets buckets, whose policies grant
 `s3:GetObject` to `cloudfront.amazonaws.com` (the first two scoped to one distribution by `AWS:SourceArn`);
