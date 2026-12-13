@@ -120,7 +120,7 @@ export class ProductImagesStack extends cdk.Stack {
       functionName: 'product-images-processor',
       entry: path.join(PRODUCT_IMAGES_DIR, 'processor/handler.ts'),
       depsLockFilePath: path.join(PRODUCT_IMAGES_DIR, 'package-lock.json'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       // Memory is the CPU knob on Lambda; 1024 is the starting point — tune with the
       // Lambda Power Tuning state machine once real originals flow (ADR-0034).
@@ -163,7 +163,7 @@ export class ProductImagesStack extends cdk.Stack {
       functionName: 'product-images-presign',
       entry: path.join(PRODUCT_IMAGES_DIR, 'presign/handler.ts'),
       depsLockFilePath: path.join(PRODUCT_IMAGES_DIR, 'package-lock.json'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),

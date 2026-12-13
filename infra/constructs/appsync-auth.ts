@@ -77,7 +77,7 @@ export class AppSyncAuth extends Construct {
     // Post-Confirmation trigger: auto-assigns every new verified user to the Customer group.
     const assignCustomerGroupFn = new lambda.Function(this, 'AssignCustomerGroupFn', {
       functionName: 'cognito-assign-customer-group',
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       code: lambda.Code.fromInline(`
 const { CognitoIdentityProviderClient, AdminAddUserToGroupCommand } = require('@aws-sdk/client-cognito-identity-provider');
