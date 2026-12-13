@@ -7,16 +7,14 @@ import * as notifications from 'aws-cdk-lib/aws-notifications';
 import * as rum from 'aws-cdk-lib/aws-rum';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
-import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as synthetics from 'aws-cdk-lib/aws-synthetics';
 import { Construct } from 'constructs';
 import { CANARY_RUNTIME, canaryCode } from '../constructs/canary-code';
-import { ALERTS_TOPIC_NAME } from '../constructs/context-dlq';
-import { CostGuardrails } from '../constructs/cost-guardrails';
+import { CHECKOUT_SAGA_FAILED_ALARM_NAME, CHECKOUT_SAGA_TIMED_OUT_ALARM_NAME } from '../constructs/checkout-saga';
+import { ALERTS_TOPIC_NAME, DLQ_ALARM_SUFFIX } from '../constructs/context-dlq';
+import { ANOMALY_MONITOR_NAME, CostGuardrails } from '../constructs/cost-guardrails';
 
 export interface MonitoringStackProps extends cdk.StackProps {
-  /** E-mail subscribed to duckstore-alerts. Optional so synth/deploy of other stacks never blocks on it. */
-  readonly alertsEmail?: string;
   /**
    * The storefront the duckstore-storefront canary checks (e.g. https://duckstore.dev.keveenmenezes.com).
    * Optional so a stack without a deployed storefront still synthesizes; no canary, RUM app monitor,
@@ -25,9 +23,11 @@ export interface MonitoringStackProps extends cdk.StackProps {
    */
   readonly storefrontUrl?: string;
   /**
-   * The AWS Console Mobile Application device that gets the canary's alarms as push notifications
+   * The AWS Console Mobile Application device that gets the alerts as push notifications
    * (arn:aws:consoleapp::<account>:device/...). Optional: the device exists only after push is
-   * enabled in the app, and without it the alarms still reach duckstore-alerts.
+   * enabled in the app, and it can also join by picking the configuration in the app. Pass it only
+   * where the device is not associated yet: in dev it was associated by hand, and a second
+   * association of the same device fails the deploy.
    */
   readonly alertsMobileDeviceArn?: string;
   /** Monthly AWS Budget of the account, in USD (ADR-0055). Defaults to DEFAULT_MONTHLY_BUDGET_USD. */
@@ -78,11 +78,14 @@ interface SloAlarmSpec {
  *
  * Also the storefront's synthetic check (ADR-0022 §5): a CloudWatch Synthetics canary
  * that opens the home and a product page four times each weekday and fails when the page's
- * price or stock disagrees with the live catalog, alarmed into the same topic and, as a push,
- * to the AWS Console Mobile Application.
+ * price or stock disagrees with the live catalog, alarmed into the same topic.
  *
- * And the account's cost guardrails (ADR-0055): a monthly AWS Budget and a Cost Anomaly Detection
- * monitor, notifying the same topic.
+ * And the account's cost guardrails (ADR-0055): a monthly AWS Budget, a Cost Anomaly Detection
+ * monitor and estimated-charges alarms, notifying the same topic.
+ *
+ * The topic has no subscriber: a person hears of an alert as a push on the AWS Console Mobile
+ * Application, through AWS User Notifications (ADR-0055 §5), which matches the events themselves —
+ * alarm state changes, cost anomalies, Access Analyzer findings — not the topic's messages.
  */
 export class MonitoringStack extends cdk.Stack {
   public readonly alertsTopic: sns.Topic;
@@ -96,11 +99,11 @@ export class MonitoringStack extends cdk.Stack {
 
     // The first statement added to the topic creates an AWS::SNS::TopicPolicy, and that policy
     // replaces SNS's default one, which let any principal of the account publish. Every alarm that
-    // targets duckstore-alerts (DLQ alarms in each context stack, the checkout saga's, the canary's)
-    // publishes as CloudWatch, so CloudWatch gets its own statement; IAM principals of the account
-    // keep their access through their identity policies, which covers the SecurityStack's
-    // Access Analyzer rule (it publishes through an IAM role). CostGuardrails adds Budgets and
-    // Cost Anomaly Detection.
+    // targets duckstore-alerts (DLQ alarms in each context stack, the checkout saga's, the canary's,
+    // the SLOs' and the estimated-charges ones) publishes as CloudWatch, so CloudWatch gets its own
+    // statement; IAM principals of the account keep their access through their identity policies,
+    // which covers the SecurityStack's Access Analyzer rule (it publishes through an IAM role).
+    // CostGuardrails adds Budgets and Cost Anomaly Detection.
     this.alertsTopic.addToResourcePolicy(
       new iam.PolicyStatement({
         sid: 'AllowCloudWatchAlarmsPublish',
@@ -111,28 +114,26 @@ export class MonitoringStack extends cdk.Stack {
       }),
     );
 
-    if (props.alertsEmail) {
-      // The subscription stays pending until the address confirms it (SNS e-mail opt-in).
-      this.alertsTopic.addSubscription(new subscriptions.EmailSubscription(props.alertsEmail));
-    } else {
-      cdk.Annotations.of(this).addWarningV2(
-        'duckstore:monitoring:no-alerts-email',
-        'duckstore-alerts has no e-mail subscription — pass -c alertsEmail=<address> or set ALERTS_EMAIL to receive alarm notifications.',
-      );
-    }
-
-    new CostGuardrails(this, 'CostGuardrails', {
+    const costGuardrails = new CostGuardrails(this, 'CostGuardrails', {
       alertsTopic: this.alertsTopic,
       monthlyBudgetUsd: props.monthlyCostBudgetUsd,
       anomalyThresholdUsd: props.costAnomalyThresholdUsd,
     });
 
+    // The alarms whose ALARM and OK reach the phone. Alarms another construct composes (the SLOs'
+    // burn and fault alarms behind a composite) stay off the list.
+    const pushedAlarmNames = [
+      CHECKOUT_SAGA_FAILED_ALARM_NAME,
+      CHECKOUT_SAGA_TIMED_OUT_ALARM_NAME,
+      ...costGuardrails.alarmNames,
+    ];
     if (props.storefrontUrl) {
       const canary = this.addStorefrontCanary(props.storefrontUrl);
       this.addStorefrontRum(props.storefrontUrl);
       const sloAlarms = this.addServiceLevelObjectives(canary);
-      this.addAlarmPush(props.alertsMobileDeviceArn, sloAlarms);
+      pushedAlarmNames.unshift(FAILED_ALARM_NAME, NOT_RUNNING_ALARM_NAME, ...sloAlarms);
     }
+    this.addAlertPush(props.alertsMobileDeviceArn, pushedAlarmNames, costGuardrails.anomalyThresholdUsd);
   }
 
   private addStorefrontCanary(storefrontUrl: string): synthetics.Canary {
@@ -427,13 +428,17 @@ export class MonitoringStack extends cdk.Stack {
   }
 
   /**
-   * The canary's and the SLOs' burn-rate alarms as push notifications on the AWS Console Mobile
-   * Application, through AWS User Notifications (free): every one of them, on ALARM and on OK, so
-   * the phone also hears when one clears. The configuration keeps its first name, so a rename
-   * does not replace it and unpair the device. The app's device joins as a channel when its ARN is passed; picking this configuration
-   * in the app's Notifications tab works too.
+   * DuckStore's alerts as push notifications on the AWS Console Mobile Application, through AWS
+   * User Notifications (free; ADR-0022 §5, ADR-0055 §5): every DLQ alarm, the checkout saga's, the
+   * canary's, the SLOs' and the estimated-charges ones on ALARM and on OK, so the phone also hears
+   * when one clears; every cost anomaly of at least the subscription's threshold; and every ACTIVE
+   * IAM Access Analyzer finding (SecurityStack, ADR-0054). This is the only way an alert reaches a
+   * person: duckstore-alerts has no subscriber.
+   *
+   * The configuration keeps the name and construct id it got for the canary: renaming the id would
+   * replace it and drop the device associated with it.
    */
-  private addAlarmPush(mobileDeviceArn: string | undefined, sloAlarmNames: string[]): void {
+  private addAlertPush(mobileDeviceArn: string | undefined, alarmNames: string[], anomalyThresholdUsd: number): void {
     // A notification configuration needs a notification hub in the Region its events come from.
     // The hub is account setup, not part of this stack: one per Region, account-wide, and AWS
     // refuses to deregister the last active one, so a stack owning it could never delete or roll
@@ -441,12 +446,13 @@ export class MonitoringStack extends cdk.Stack {
     // account: aws notifications register-notification-hub --notification-hub-region <region>.
     const config = new notifications.CfnNotificationConfiguration(this, 'StorefrontAlarmPush', {
       name: `${STOREFRONT_CANARY_NAME}-alarms`,
-      description: `${STOREFRONT_CANARY_NAME} canary alarms`,
+      description: 'DuckStore alerts: alarms, cost anomalies and Access Analyzer findings',
       aggregationDuration: 'NONE',
     });
 
-    // One rule for every alarm: User Notifications identifies a rule by configuration, source and
-    // event type, so a second rule with the same source and type collides with the first.
+    // One rule per source and event type: User Notifications identifies a rule by configuration,
+    // source and event type, so a second aws.cloudwatch rule in this configuration collides with
+    // the first. The DLQ alarms live in each context's stack, so they match by suffix.
     new notifications.CfnEventRule(this, 'StorefrontAlarmsPush', {
       notificationConfigurationArn: config.attrArn,
       source: 'aws.cloudwatch',
@@ -454,10 +460,35 @@ export class MonitoringStack extends cdk.Stack {
       regions: [this.region],
       eventPattern: JSON.stringify({
         detail: {
-          alarmName: [FAILED_ALARM_NAME, NOT_RUNNING_ALARM_NAME, ...sloAlarmNames],
+          alarmName: [...alarmNames, { suffix: DLQ_ALARM_SUFFIX }],
           state: { value: ['ALARM', 'OK'] },
         },
       }),
+    });
+
+    // Cost Anomaly Detection publishes its events in us-east-1, its home Region. The anomaly
+    // subscription's threshold applies to its SNS message, not to the event, so the rule repeats it.
+    new notifications.CfnEventRule(this, 'CostAnomalyPush', {
+      notificationConfigurationArn: config.attrArn,
+      source: 'aws.ce',
+      eventType: 'Anomaly Detected',
+      regions: ['us-east-1'],
+      eventPattern: JSON.stringify({
+        detail: {
+          monitorName: [ANOMALY_MONITOR_NAME],
+          impact: { totalImpact: [{ numeric: ['>=', anomalyThresholdUsd] }] },
+        },
+      }),
+    });
+
+    // The same findings SecurityStack's duckstore-access-analyzer-findings rule sends to
+    // duckstore-alerts: ACTIVE ones, so an archived finding never notifies.
+    new notifications.CfnEventRule(this, 'AccessAnalyzerFindingPush', {
+      notificationConfigurationArn: config.attrArn,
+      source: 'aws.access-analyzer',
+      eventType: 'Access Analyzer Finding',
+      regions: [this.region],
+      eventPattern: JSON.stringify({ detail: { status: ['ACTIVE'] } }),
     });
 
     if (mobileDeviceArn) {
@@ -467,7 +498,7 @@ export class MonitoringStack extends cdk.Stack {
       });
     } else {
       cdk.Annotations.of(this).addInfo(
-        `${STOREFRONT_CANARY_NAME}-alarms has no mobile device — pass -c alertsMobileDeviceArn=<arn> or set ALERTS_MOBILE_DEVICE_ARN, or pick it in the AWS Console Mobile Application.`,
+        `${STOREFRONT_CANARY_NAME}-alarms has no mobile device from this stack — pass -c alertsMobileDeviceArn=<arn> or set ALERTS_MOBILE_DEVICE_ARN where the device is not associated yet, or pick the configuration in the AWS Console Mobile Application.`,
       );
     }
   }

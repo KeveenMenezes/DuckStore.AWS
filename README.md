@@ -447,12 +447,15 @@ implicit trust**, in the network or in the client.
   `MonitoringStack` opens the home and a product page four times each weekday and fails when the cached page's
   price or stock disagrees with the live catalog — the stale-ISR failure mode that otherwise raises
   no error anywhere ([ADR-0022 §5](./docs/adr/0022-lambda-production-observability.md)). It alarms
-  into the same `duckstore-alerts` topic, and as a push on the AWS Console Mobile Application, and
-  again when it has not run for 4 days.
+  into the same `duckstore-alerts` topic, and again when it has not run for 4 days.
+- **Alerts reach the phone.** `duckstore-alerts` has no e-mail subscriber: AWS User Notifications
+  pushes the DLQ, checkout saga, canary, SLO and cost alarms, cost anomalies and IAM Access Analyzer
+  findings to the AWS Console Mobile Application
+  ([ADR-0055 §5](./docs/adr/0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md)).
 - **A forgotten resource shows up before the invoice.** `MonitoringStack` also deploys the account's
-  cost guardrails: a US$ 5 monthly **AWS Budget** (80 % and 100 % of actual and forecasted spend) and a
-  **Cost Anomaly Detection** monitor per service that alerts from US$ 1 of impact, both into
-  `duckstore-alerts` and both free ([ADR-0055](./docs/adr/0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md)).
+  cost guardrails: a US$ 5 monthly **AWS Budget**, CloudWatch alarms on the estimated charges at 80 % and
+  100 % of it, and a **Cost Anomaly Detection** monitor per service that alerts from US$ 1 of impact,
+  all free ([ADR-0055](./docs/adr/0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md)).
 - **Async doesn't mean unaccountable.** Because integration events come from committed writes
   (CDC), the event stream *is* an audit log of what actually happened — reconstructing "why did
   this order get cancelled?" is reading events, not guessing.

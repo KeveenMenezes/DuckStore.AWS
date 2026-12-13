@@ -67,14 +67,13 @@ cdk.Tags.of(app).add('Environment', environmentName);
 // (see importAlertsTopic in infra/constructs/context-dlq.ts).
 new MonitoringStack(app, 'DuckStoreMonitoringStack', {
   env,
-  alertsEmail: app.node.tryGetContext('alertsEmail') ?? process.env.ALERTS_EMAIL,
   storefrontUrl: spaDomainUrl,
   alertsMobileDeviceArn: app.node.tryGetContext('alertsMobileDeviceArn') ?? process.env.ALERTS_MOBILE_DEVICE_ARN,
   // Cost guardrails (ADR-0055); the defaults live in infra/constructs/cost-guardrails.ts.
   monthlyCostBudgetUsd: numberContext('costBudgetUsd'),
   costAnomalyThresholdUsd: numberContext('costAnomalyThresholdUsd'),
   description:
-    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, the duckstore-storefront Synthetics canary and CloudWatch RUM app monitor, and the Application Signals SLOs with their burn-rate alarms, and the account cost guardrails (AWS Budget + Cost Anomaly Detection)',
+    'DuckStore shared alerting — duckstore-alerts SNS topic targeted by every CloudWatch alarm, the duckstore-storefront Synthetics canary and CloudWatch RUM app monitor, and the Application Signals SLOs with their burn-rate alarms, the account cost guardrails (AWS Budget, Cost Anomaly Detection, estimated-charges alarms) and the AWS User Notifications push of every alert',
 });
 
 // Deploy first (alongside Monitoring): every service stack below imports the
