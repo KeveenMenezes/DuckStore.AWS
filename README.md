@@ -449,6 +449,10 @@ implicit trust**, in the network or in the client.
   no error anywhere ([ADR-0022 §5](./docs/adr/0022-lambda-production-observability.md)). It alarms
   into the same `duckstore-alerts` topic, and as a push on the AWS Console Mobile Application, and
   again when it has not run for 4 days.
+- **A forgotten resource shows up before the invoice.** `MonitoringStack` also deploys the account's
+  cost guardrails: a US$ 5 monthly **AWS Budget** (80 % and 100 % of actual and forecasted spend) and a
+  **Cost Anomaly Detection** monitor per service that alerts from US$ 1 of impact, both into
+  `duckstore-alerts` and both free ([ADR-0055](./docs/adr/0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md)).
 - **Async doesn't mean unaccountable.** Because integration events come from committed writes
   (CDC), the event stream *is* an audit log of what actually happened — reconstructing "why did
   this order get cancelled?" is reading events, not guessing.
