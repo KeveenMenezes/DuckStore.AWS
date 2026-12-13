@@ -27,7 +27,7 @@ decision without opening every file.
 | [0017](./0017-user-bounded-context-cognito-idp-only-lazy-provisioning.md) | User Bounded Context — Cognito as IdP-Only, Lazy Provisioning | Accepted |
 | [0018](./0018-product-images-dedicated-s3-bucket-cloudfront-bypass-optimizer.md) | Product Catalog Images — Dedicated S3 Bucket via CloudFront | Superseded → [0034](./0034-product-image-pipeline-presigned-post-sqs-sharp-cloudfront.md) |
 | [0019](./0019-module-oriented-service-structure-and-rule-based-stream-publishers.md) | Module-Oriented Service Structure and Rule-Based Stream Publishers | Accepted (amended by [0052](./0052-inventory-bounded-context-warehouses.md) §8: fan-out rules) |
-| [0020](./0020-migrate-spa-deploy-to-sst.md) | Migrate the SPA Deploy Layer from Hand-Rolled CDK to SST | Accepted (supersedes 0014) |
+| [0020](./0020-migrate-spa-deploy-to-sst.md) | Migrate the SPA Deploy Layer from Hand-Rolled CDK to SST | Accepted (supersedes 0014; amended by [0056](./0056-spa-function-urls-behind-cloudfront-oac-with-edge-signing.md)) |
 | [0021](./0021-fail-fast-eventbridge-publishing-on-aws.md) | Fail-Fast EventBridge Publishing on AWS — Best-Effort Only Locally | Accepted |
 | [0022](./0022-lambda-production-observability.md) | Production Observability for Lambda Functions | Accepted (amended Dec 2026, §5: storefront Synthetics canary) |
 | [0023](./0023-decommission-yarp-gateway-and-angular-spa.md) | Decommission the YARP Gateway and Complete the Angular SPA Removal | Accepted |
@@ -63,6 +63,7 @@ decision without opening every file.
 | [0053](./0053-migrate-to-dotnet-11.md) | Migrate Every .NET Project to .NET 11 Now, Not at .NET 12 LTS | Accepted |
 | [0054](./0054-iam-access-analyzer-external-access-account-zone-of-trust.md) | IAM Access Analyzer for External Access — the Account as the Zone of Trust | Accepted |
 | [0055](./0055-cost-guardrails-aws-budgets-and-cost-anomaly-detection.md) | Cost Guardrails — an AWS Budget and Cost Anomaly Detection in the Workload Account, as Code | Accepted |
+| [0056](./0056-spa-function-urls-behind-cloudfront-oac-with-edge-signing.md) | SPA Function URLs Behind CloudFront OAC, with Request Signing at the Edge | Accepted |
 
 ## Superseded chains
 
